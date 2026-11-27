@@ -9,7 +9,6 @@ import '../domain/ptz.dart';
 import '../domain/simulation_input.dart';
 import '../domain/simulation_result.dart';
 import 'debt_ratio_color.dart';
-import 'nearby_sales_card.dart';
 
 /// Headline figure, key metrics and alerts.
 class SummaryCard extends StatelessWidget {
@@ -110,11 +109,10 @@ class SummaryCard extends StatelessWidget {
   }
 }
 
-/// Housing budget, negotiation, financing plan, loans, tiers and key figures.
-class ResultDetails extends StatelessWidget {
-  const ResultDetails({super.key, required this.input, required this.result});
+/// Financing plan, loans, tiers and key figures.
+class LoanDetails extends StatelessWidget {
+  const LoanDetails({super.key, required this.result});
 
-  final SimulationInput input;
   final SimulationResult result;
 
   @override
@@ -122,20 +120,11 @@ class ResultDetails extends StatelessWidget {
     final r = result;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 16,
       children: [
-        _Budget(housingBudget(input, r)),
-        const SizedBox(height: 16),
-        _Negotiation(input, r),
-        if (input.address != null) ...[
-          const SizedBox(height: 16),
-          NearbySalesCard(input: input, result: r),
-        ],
-        const SizedBox(height: 16),
         _FinancingPlan(r),
-        const SizedBox(height: 16),
         _Loans(r),
-        if (r.tiers.length > 1) ...[
-          const SizedBox(height: 16),
+        if (r.tiers.length > 1)
           SectionCard(
             title: 'Paliers',
             child: Column(
@@ -148,8 +137,6 @@ class ResultDetails extends StatelessWidget {
               ],
             ),
           ),
-        ],
-        const SizedBox(height: 16),
         SectionCard(
           title: 'Chiffres clés',
           child: Column(
@@ -183,13 +170,15 @@ class ResultDetails extends StatelessWidget {
 }
 
 /// Monthly housing cost today and after the purchase, all included.
-class _Budget extends StatelessWidget {
-  const _Budget(this.b);
+class BudgetCard extends StatelessWidget {
+  const BudgetCard({super.key, required this.input, required this.result});
 
-  final HousingBudget b;
+  final SimulationInput input;
+  final SimulationResult result;
 
   @override
   Widget build(BuildContext context) {
+    final b = housingBudget(input, result);
     String amount(double value) => value == 0 ? '—' : euros(value);
     return SectionCard(
       title: 'Budget mensuel',
@@ -240,15 +229,22 @@ class _Budget extends StatelessWidget {
   }
 }
 
-/// Monthly effect of the asking, offer and maximum prices.
-class _Negotiation extends StatelessWidget {
-  const _Negotiation(this.input, this.r);
+/// The asking, offer and maximum prices ([fields]) and their monthly effect.
+class NegotiationCard extends StatelessWidget {
+  const NegotiationCard({
+    super.key,
+    required this.input,
+    required this.result,
+    required this.fields,
+  });
 
   final SimulationInput input;
-  final SimulationResult r;
+  final SimulationResult result;
+  final Widget fields;
 
   @override
   Widget build(BuildContext context) {
+    final r = result;
     final prices = [
       ('Votre offre', input.offerPrice),
       ('Votre plafond', input.maxPrice),
@@ -259,12 +255,14 @@ class _Negotiation extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          fields,
           if (prices.isNotEmpty) ...[
+            const Divider(height: 24),
             const ColumnsRow.header(['Mensualité', 'Reste à vivre']),
             for (final (label, price) in prices)
               _priceRow(label, atPrice(input, r, price)),
-            const SizedBox(height: 8),
           ],
+          const SizedBox(height: 8),
           Text(
             'Chaque 1 000 € de plus sur le prix : '
             '+${euros(costPerThousand(input, r), cents: true)} par mois, '

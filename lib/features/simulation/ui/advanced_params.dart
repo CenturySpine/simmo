@@ -2,12 +2,24 @@ import 'package:flutter/material.dart';
 
 import '../../../core/format.dart';
 import '../../../shared/number_field.dart';
+import '../../../shared/section_card.dart';
 import '../domain/simulation_input.dart';
 import '../domain/simulation_result.dart';
+import 'address_field.dart';
 import 'commune_field.dart';
 
+/// The buyer in a few words: income and household.
+String buyerSummary(SimulationInput input) {
+  final children = input.children;
+  return [
+    '${euros(input.netMonthlyIncome)} nets par mois',
+    if (input.couple) 'en couple',
+    if (children > 0) '$children enfant${children > 1 ? 's' : ''}',
+  ].join(', ');
+}
+
 /// The buyer's situation, the same in every project: income, household and
-/// current housing. Open on a first visit, folded afterwards.
+/// current housing.
 class BuyerParams extends StatelessWidget {
   const BuyerParams({
     super.key,
@@ -15,8 +27,6 @@ class BuyerParams extends StatelessWidget {
     required this.result,
     required this.onChanged,
     required this.wide,
-    required this.initiallyExpanded,
-    this.shared = false,
   });
 
   final SimulationInput input;
@@ -25,29 +35,13 @@ class BuyerParams extends StatelessWidget {
 
   /// Income and household side by side.
   final bool wide;
-  final bool initiallyExpanded;
-
-  /// The situation of a shared simulation, not the user's.
-  final bool shared;
 
   void _set(SimulationInput Function(SimulationInput) change) =>
       onChanged(change(input));
 
-  String get _summary {
-    final children = input.children;
-    final household = [
-      '${euros(input.netMonthlyIncome)} nets par mois',
-      if (input.couple) 'en couple',
-      if (children > 0) '$children enfant${children > 1 ? 's' : ''}',
-    ].join(', ');
-    return '$household. '
-        '${shared ? 'Celle du lien partagé.' : 'Commune à tous vos projets.'}';
-  }
-
   @override
   Widget build(BuildContext context) {
     final income = [
-      const _Group('Revenus'),
       _Field(
         'Revenus nets mensuels',
         NumberField(
@@ -83,7 +77,6 @@ class BuyerParams extends StatelessWidget {
       ),
     ];
     final household = [
-      const _Group('Foyer'),
       _Toggle(
         'En couple',
         input.couple,
@@ -112,7 +105,8 @@ class BuyerParams extends StatelessWidget {
         input.firstTimeBuyer,
         (v) => _set((i) => i.copyWith(firstTimeBuyer: v)),
       ),
-      const _Group('Logement actuel'),
+    ];
+    final housing = [
       _Amount(
         'Loyer (par mois)',
         input.currentRent,
@@ -124,42 +118,32 @@ class BuyerParams extends StatelessWidget {
         (v) => _set((i) => i.copyWith(currentUtilities: v)),
       ),
     ];
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        initiallyExpanded: initiallyExpanded,
-        title: Text(
-          'Votre situation',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        subtitle: Text(_summary, style: Theme.of(context).textTheme.bodySmall),
-        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-        children: wide
-            ? [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: income,
-                      ),
-                    ),
-                    const SizedBox(width: 32),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: household,
-                      ),
-                    ),
-                  ],
-                ),
-              ]
-            : [...income, ...household],
-      ),
-    );
+    final incomeCard = _card('Revenus', income);
+    final rest = [_card('Foyer', household), _card('Logement actuel', housing)];
+    return wide
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 24,
+            children: [
+              Expanded(child: incomeCard),
+              Expanded(child: Column(spacing: 16, children: rest)),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 16,
+            children: [incomeCard, ...rest],
+          );
   }
 }
+
+Widget _card(String title, List<Widget> fields) => SectionCard(
+  title: title,
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: fields,
+  ),
+);
 
 /// Everything banks and brokers look at, preset to usual values and folded
 /// away by default.
@@ -180,7 +164,6 @@ class AdvancedParams extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final existing = input.propertyKind == PropertyKind.existing;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
@@ -194,67 +177,6 @@ class AdvancedParams extends StatelessWidget {
         ),
         expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _Group('Bien'),
-          _Choice<PropertyKind>(
-            'Type',
-            const {
-              PropertyKind.existing: 'Ancien',
-              PropertyKind.newBuild: 'Neuf',
-            },
-            input.propertyKind,
-            (v) => _set((i) => i.copyWith(propertyKind: v)),
-          ),
-          _Choice<DwellingType>(
-            'Logement',
-            const {
-              DwellingType.apartment: 'Appartement',
-              DwellingType.house: 'Maison',
-            },
-            input.dwellingType,
-            (v) => _set((i) => i.copyWith(dwellingType: v)),
-          ),
-          CommuneField(
-            zone: input.zone,
-            onZone: (v) => _set((i) => i.copyWith(zone: v)),
-          ),
-          _Choice<PtzZone>(
-            'Zone',
-            const {
-              PtzZone.a: 'A',
-              PtzZone.b1: 'B1',
-              PtzZone.b2: 'B2',
-              PtzZone.c: 'C',
-            },
-            input.zone,
-            (v) => _set((i) => i.copyWith(zone: v)),
-          ),
-          if (existing && !input.firstTimeBuyer)
-            _Toggle(
-              'Droits de mutation à 5 %',
-              input.raisedTransferTax,
-              (v) => _set((i) => i.copyWith(raisedTransferTax: v)),
-            ),
-          _Toggle(
-            'DPE A ou B (garantie moins chère)',
-            input.efficientHome,
-            (v) => _set((i) => i.copyWith(efficientHome: v)),
-          ),
-          _Amount(
-            'Travaux',
-            input.works,
-            (v) => _set((i) => i.copyWith(works: v)),
-          ),
-          _Amount(
-            'Frais d’agence (acquéreur)',
-            input.agencyFees,
-            (v) => _set((i) => i.copyWith(agencyFees: v)),
-          ),
-          _Amount(
-            'Dont mobilier',
-            input.furniture,
-            (v) => _set((i) => i.copyWith(furniture: v)),
-          ),
-
           const _Group('Frais'),
           _Amount(
             'Frais de dossier',
@@ -324,8 +246,153 @@ class AdvancedParams extends StatelessWidget {
   }
 }
 
-/// What the property costs day to day and the prices at stake in the
-/// negotiation; all optional, folded away by default.
+/// The property: where it is, which gives the zone and the nearby sales, its
+/// surface, kind and the costs that come with it.
+class PropertyParams extends StatelessWidget {
+  const PropertyParams({
+    super.key,
+    required this.input,
+    required this.onChanged,
+  });
+
+  final SimulationInput input;
+  final ValueChanged<SimulationInput> onChanged;
+
+  void _set(SimulationInput Function(SimulationInput) change) =>
+      onChanged(change(input));
+
+  @override
+  Widget build(BuildContext context) {
+    final existing = input.propertyKind == PropertyKind.existing;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 16,
+      children: [
+        _card('Adresse et surface', [
+          AddressField(
+            address: input.address,
+            onChanged: (address, zone) =>
+                _set((i) => i.copyWith(address: () => address, zone: zone)),
+          ),
+          _Field(
+            'Surface habitable',
+            NumberField(
+              value: input.surface,
+              decimals: 2,
+              suffix: 'm²',
+              dense: true,
+              onChanged: (v) => _set((i) => i.copyWith(surface: v)),
+            ),
+          ),
+        ]),
+        _card('Caractéristiques', [
+          _Choice<PropertyKind>(
+            'Type',
+            const {
+              PropertyKind.existing: 'Ancien',
+              PropertyKind.newBuild: 'Neuf',
+            },
+            input.propertyKind,
+            (v) => _set((i) => i.copyWith(propertyKind: v)),
+          ),
+          _Choice<DwellingType>(
+            'Logement',
+            const {
+              DwellingType.apartment: 'Appartement',
+              DwellingType.house: 'Maison',
+            },
+            input.dwellingType,
+            (v) => _set((i) => i.copyWith(dwellingType: v)),
+          ),
+          CommuneField(
+            zone: input.zone,
+            onZone: (v) => _set((i) => i.copyWith(zone: v)),
+          ),
+          _Choice<PtzZone>(
+            'Zone',
+            const {
+              PtzZone.a: 'A',
+              PtzZone.b1: 'B1',
+              PtzZone.b2: 'B2',
+              PtzZone.c: 'C',
+            },
+            input.zone,
+            (v) => _set((i) => i.copyWith(zone: v)),
+          ),
+          if (existing && !input.firstTimeBuyer)
+            _Toggle(
+              'Droits de mutation à 5 %',
+              input.raisedTransferTax,
+              (v) => _set((i) => i.copyWith(raisedTransferTax: v)),
+            ),
+          _Toggle(
+            'DPE A ou B (garantie moins chère)',
+            input.efficientHome,
+            (v) => _set((i) => i.copyWith(efficientHome: v)),
+          ),
+          _Amount(
+            'Travaux',
+            input.works,
+            (v) => _set((i) => i.copyWith(works: v)),
+          ),
+          _Amount(
+            'Frais d’agence (acquéreur)',
+            input.agencyFees,
+            (v) => _set((i) => i.copyWith(agencyFees: v)),
+          ),
+          _Amount(
+            'Dont mobilier',
+            input.furniture,
+            (v) => _set((i) => i.copyWith(furniture: v)),
+          ),
+        ]),
+      ],
+    );
+  }
+}
+
+/// The asking, offer and maximum prices; the negotiation card shows their
+/// effect below.
+class NegotiationParams extends StatelessWidget {
+  const NegotiationParams({
+    super.key,
+    required this.input,
+    required this.onChanged,
+  });
+
+  final SimulationInput input;
+  final ValueChanged<SimulationInput> onChanged;
+
+  void _set(SimulationInput Function(SimulationInput) change) =>
+      onChanged(change(input));
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Amount(
+          'Prix affiché',
+          input.askingPrice,
+          (v) => _set((i) => i.copyWith(askingPrice: v)),
+        ),
+        _Amount(
+          'Votre offre',
+          input.offerPrice,
+          (v) => _set((i) => i.copyWith(offerPrice: v)),
+        ),
+        _Amount(
+          'Votre plafond',
+          input.maxPrice,
+          (v) => _set((i) => i.copyWith(maxPrice: v)),
+        ),
+      ],
+    );
+  }
+}
+
+/// What the property costs day to day, and the condominium works; all
+/// optional.
 class BudgetParams extends StatelessWidget {
   const BudgetParams({super.key, required this.input, required this.onChanged});
 
@@ -337,20 +404,11 @@ class BudgetParams extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        title: Text(
-          'Budget et négociation',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        subtitle: Text(
-          'Charges, taxe foncière, travaux de copro, offre',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const _Group('Après l’achat'),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 16,
+      children: [
+        _card('Après l’achat', [
           _Amount(
             'Charges de copropriété (par mois)',
             input.condoFees,
@@ -366,8 +424,8 @@ class BudgetParams extends StatelessWidget {
             input.utilities,
             (v) => _set((i) => i.copyWith(utilities: v)),
           ),
-
-          const _Group('Travaux de copropriété'),
+        ]),
+        _card('Travaux de copropriété', [
           _Amount(
             'Appels de fonds à payer à l’achat',
             input.condoCalls,
@@ -388,25 +446,8 @@ class BudgetParams extends StatelessWidget {
                   _set((i) => i.copyWith(condoWorksYears: v.round())),
             ),
           ),
-
-          const _Group('Négociation'),
-          _Amount(
-            'Prix affiché',
-            input.askingPrice,
-            (v) => _set((i) => i.copyWith(askingPrice: v)),
-          ),
-          _Amount(
-            'Votre offre',
-            input.offerPrice,
-            (v) => _set((i) => i.copyWith(offerPrice: v)),
-          ),
-          _Amount(
-            'Votre plafond',
-            input.maxPrice,
-            (v) => _set((i) => i.copyWith(maxPrice: v)),
-          ),
-        ],
-      ),
+        ]),
+      ],
     );
   }
 }

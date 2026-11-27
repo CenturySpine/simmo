@@ -40,7 +40,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(const SimmoApp());
-    await tester.tap(find.text('Paramètres avancés'));
+    await tester.tap(find.text('Le bien'));
     await tester.pumpAndSettle();
 
     await tester.runAsync(() async {

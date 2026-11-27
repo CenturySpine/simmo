@@ -59,7 +59,7 @@ class MainParams extends StatelessWidget {
     );
 
     return SectionCard(
-      title: 'Projet',
+      title: 'Paramètres principaux',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -349,8 +349,7 @@ class _EffortEditor extends StatelessWidget {
         if (mode == EffortMode.allIn && input.runningCosts == 0) ...[
           const SizedBox(height: 4),
           Text(
-            'Charges, taxe foncière, énergie : à saisir dans « Budget et '
-            'négociation ».',
+            'Charges, taxe foncière, énergie : à saisir dans « Budget ».',
             style: text.bodySmall,
           ),
         ],

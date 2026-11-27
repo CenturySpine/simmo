@@ -68,12 +68,19 @@ déploie `api/` en fonctions.
   sont calculés, choisis parmi les moins récemment saisis (`pickComputed`). La mensualité se
   saisit en endettement, en montant, ou « tout compris » (budget logement mensuel, dont on retire
   charges, taxe foncière, énergie et épargne travaux pour obtenir la mensualité).
-- Projets : un onglet par bien étudié (`dashboard_page.dart`), nommé par son adresse, saisie en tête
-  du projet (`project_view.dart`). Chaque projet a toute sa simulation, sauf l'acheteur, commun à
-  tous et saisi au-dessus des onglets dans « Votre situation » (`BuyerParams`, `withBuyerOf`) :
-  revenus, revenu fiscal, prélèvement, revenus locatifs, autres crédits, foyer, âge, primo-accédant,
-  loyer et charges actuels. Un nouveau projet reprend l'acheteur et le taux du projet affiché, le
-  reste par défaut. Supprimer le dernier projet le remplace par un neuf.
+- Navigation : menu latéral (`side_menu.dart`), réductible aux icônes, tiroir sur téléphone
+  (< 840 px). « Votre situation » en tête, puis les projets ; le projet affiché déplie ses pages
+  (`ProjectSection` dans `project_view.dart`) : Simulation (paramètres principaux et avancés,
+  synthèse, plan de financement, crédit), Le bien (adresse, surface, caractéristiques, ventes
+  autour, négociation), Budget (charges, travaux de copro, budget mensuel), Financement (à venir :
+  plans de financement et comparaison d'offres, par projet, `lib/features/financing/`). Une
+  première visite ouvre sur « Votre situation ».
+- Projets : un par bien étudié (`dashboard_page.dart`), nommé par son adresse ; créés, partagés et
+  supprimés depuis le menu. Chaque projet a toute sa simulation, sauf l'acheteur, commun à tous et
+  saisi dans « Votre situation » (`BuyerParams`, `withBuyerOf`) : revenus, revenu fiscal,
+  prélèvement, revenus locatifs, autres crédits, foyer, âge, primo-accédant, loyer et charges
+  actuels. Un nouveau projet reprend l'acheteur et le taux du projet affiché, le reste par défaut,
+  et s'ouvre sur « Le bien ». Supprimer le dernier projet le remplace par un neuf.
 - Tous les projets sont gardés sur l'appareil (stockage local du navigateur, `saved_projects.dart`),
   chacun sous son code de partage, et rechargés à l'ouverture. `legacy_inputs.dart` reprend une
   fois les valeurs de la version à simulation unique.
@@ -84,8 +91,8 @@ déploie `api/` en fonctions.
   zonage ABC (data.gouv.fr, « Liste des communes selon le zonage ABC ») gardé tel que publié. À
   chaque nouvel arrêté, remplacer le fichier par la nouvelle version.
 - Partage : « Partager » copie `https://simmo.centuryspine.org/#<code>`, où le code compacte tous
-  les paramètres du projet affiché (`share_link.dart`). Un lien reçu s'ouvre dans un onglet à part,
-  jamais gardé. Ne jamais réordonner les champs du code : tout changement de format passe par une
+  les paramètres du projet affiché (`share_link.dart`). Un lien reçu s'ouvre comme un projet à part
+  (« Lien partagé », avec sa propre situation), jamais gardé. Ne jamais réordonner les champs du code : tout changement de format passe par une
   nouvelle version, sinon les liens déjà partagés et les projets gardés cassent.
 - Pied de page : avertissement, mentions légales, confidentialité (RGPD), « À propos »
   (centuryspine.org), « © 2026 Simmo » (`lib/features/legal/`). Tenir ces textes à jour à chaque

@@ -2,29 +2,43 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-import '../../../shared/number_field.dart';
 import '../../../shared/section_card.dart';
+import '../../financing/ui/financing_page.dart';
 import '../domain/project.dart';
 import '../domain/rules.dart';
 import '../domain/simulation_input.dart';
 import '../domain/simulation_result.dart';
 import '../domain/simulator.dart';
-import 'address_field.dart';
 import 'advanced_params.dart';
 import 'main_params.dart';
+import 'nearby_sales_card.dart';
 import 'results.dart';
 
-/// One project: the property first, then inputs and results, recomputed on
-/// every change.
+/// The pages of a project, in menu order.
+enum ProjectSection {
+  simulation('Simulation', Icons.calculate_outlined),
+  property('Le bien', Icons.house_outlined),
+  budget('Budget', Icons.account_balance_wallet_outlined),
+  financing('Financement', Icons.account_balance_outlined);
+
+  const ProjectSection(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
+}
+
+/// One page of a project, recomputed on every change.
 class ProjectView extends StatelessWidget {
   const ProjectView({
     super.key,
     required this.project,
+    required this.section,
     required this.onChanged,
     required this.wide,
   });
 
   final Project project;
+  final ProjectSection section;
   final ValueChanged<Project> onChanged;
 
   /// Inputs and results side by side.
@@ -89,112 +103,87 @@ class ProjectView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final result = simulate(_input);
-    final summary = SummaryCard(input: _input, result: result);
-    final inputs = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        MainParams(
-          input: _input,
-          result: result,
-          onEdit: _edit,
-          onChanged: _set,
-          onEffortMode: _effortMode,
-        ),
-        const SizedBox(height: 16),
-        BudgetParams(input: _input, onChanged: _set),
-        const SizedBox(height: 16),
-        AdvancedParams(input: _input, result: result, onChanged: _set),
-      ],
-    );
-    final details = ResultDetails(input: _input, result: result);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _PropertyCard(input: _input, onChanged: _set, wide: wide),
-        const SizedBox(height: 16),
-        if (wide)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(width: 440, child: inputs),
-              const SizedBox(width: 24),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [summary, const SizedBox(height: 16), details],
-                ),
-              ),
-            ],
-          )
-        else ...[
-          summary,
-          const SizedBox(height: 16),
-          inputs,
-          const SizedBox(height: 16),
-          details,
-        ],
-      ],
-    );
-  }
-}
-
-/// Where the property is, first thing of a project: the address names the
-/// project and gives the zone and the nearby sales, whose price per m² needs
-/// the surface.
-class _PropertyCard extends StatelessWidget {
-  const _PropertyCard({
-    required this.input,
-    required this.onChanged,
-    required this.wide,
-  });
-
-  final SimulationInput input;
-  final ValueChanged<SimulationInput> onChanged;
-  final bool wide;
-
-  @override
-  Widget build(BuildContext context) {
-    final address = AddressField(
-      address: input.address,
-      onChanged: (address, zone) =>
-          onChanged(input.copyWith(address: () => address, zone: zone)),
-    );
-    final surface = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Surface habitable',
-            style: Theme.of(context).textTheme.bodyMedium,
+    return switch (section) {
+      ProjectSection.simulation => _Columns(
+        wide: wide,
+        lead: SummaryCard(input: _input, result: result),
+        inputs: [
+          MainParams(
+            input: _input,
+            result: result,
+            onEdit: _edit,
+            onChanged: _set,
+            onEffortMode: _effortMode,
           ),
-          const SizedBox(height: 6),
-          NumberField(
-            value: input.surface,
-            decimals: 2,
-            suffix: 'm²',
-            dense: true,
-            onChanged: (v) => onChanged(input.copyWith(surface: v)),
+          AdvancedParams(input: _input, result: result, onChanged: _set),
+        ],
+        results: [LoanDetails(result: result)],
+      ),
+      ProjectSection.property => _Columns(
+        wide: wide,
+        inputs: [PropertyParams(input: _input, onChanged: _set)],
+        results: [
+          if (_input.address != null)
+            NearbySalesCard(input: _input, result: result)
+          else
+            SectionCard(
+              title: 'Ventes autour',
+              child: Text(
+                'Saisissez l’adresse du bien pour voir les ventes à moins '
+                'de 500 m.',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
+          NegotiationCard(
+            input: _input,
+            result: result,
+            fields: NegotiationParams(input: _input, onChanged: _set),
           ),
         ],
       ),
-    );
-    return SectionCard(
-      title: 'Le bien',
-      child: wide
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: address),
-                const SizedBox(width: 24),
-                SizedBox(width: 200, child: surface),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [address, surface],
-            ),
+      ProjectSection.budget => _Columns(
+        wide: wide,
+        inputs: [BudgetParams(input: _input, onChanged: _set)],
+        results: [BudgetCard(input: _input, result: result)],
+      ),
+      ProjectSection.financing => const FinancingPage(),
+    };
+  }
+}
+
+/// Inputs on the left, results on the right; one column when narrow, the
+/// [lead] first.
+class _Columns extends StatelessWidget {
+  const _Columns({
+    required this.wide,
+    required this.inputs,
+    required this.results,
+    this.lead,
+  });
+
+  final bool wide;
+  final List<Widget> inputs;
+  final List<Widget> results;
+
+  /// The headline: above the results, or above everything when narrow.
+  final Widget? lead;
+
+  static Widget _column(List<Widget> children) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 16,
+    children: children,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    if (!wide) return _column([?lead, ...inputs, ...results]);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 24,
+      children: [
+        SizedBox(width: 440, child: _column(inputs)),
+        Expanded(child: _column([?lead, ...results])),
+      ],
     );
   }
 }

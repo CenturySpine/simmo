@@ -8,9 +8,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
+    // A first visit opens on the buyer's situation.
     await tester.pumpWidget(const SimmoApp());
-    await tester.tap(find.text('Paramètres avancés'));
-    await tester.pumpAndSettle();
 
     final ageField = find.descendant(
       of: find
@@ -30,6 +29,11 @@ void main() {
     await tester.enterText(ageField, '42');
     await tester.pump();
     expect(text(), '42');
+
+    await tester.tap(find.text('Simulation'));
+    await tester.pump();
+    await tester.tap(find.text('Paramètres avancés'));
+    await tester.pumpAndSettle();
     // Bank contract in the forties.
     expect(find.text('0,44'), findsOneWidget);
   });

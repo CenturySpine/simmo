@@ -29,6 +29,12 @@ Finder _field(String label) => find.descendant(
   matching: find.byType(TextField),
 );
 
+/// Opens [label] in the side menu, which comes before the page.
+Future<void> _open(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label).first);
+  await tester.pump();
+}
+
 void _largeView(WidgetTester tester) {
   tester.view.physicalSize = const Size(1400, 3000);
   tester.view.devicePixelRatio = 1;
@@ -36,12 +42,25 @@ void _largeView(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('a first visit opens on the situation, then the simulation', (
+    tester,
+  ) async {
+    _largeView(tester);
+
+    await tester.pumpWidget(const SimmoApp());
+    expect(find.text('Commune à tous vos projets'), findsOneWidget);
+    expect(find.text('Revenus nets mensuels'), findsOneWidget);
+
+    await tester.tap(find.text('Voir la simulation'));
+    await tester.pump();
+    expect(find.text('Prix du bien'), findsWidgets);
+    expect(find.text('Revenus nets mensuels'), findsNothing);
+  });
+
   testWidgets('typing the loan makes price and payment computed', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1400, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    _largeView(tester);
 
     // The input panel comes first, so `.first` is its label.
     Finder block(String label) => find
@@ -58,6 +77,7 @@ void main() {
         .isNotEmpty;
 
     await tester.pumpWidget(const SimmoApp());
+    await _open(tester, 'Simulation');
     expect(computed('Prix du bien'), isTrue);
     expect(computed('Montant emprunté'), isTrue);
     expect(computed('Mensualité'), isFalse);
@@ -79,11 +99,10 @@ void main() {
   testWidgets('switching to the all-in effort keeps the effort', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1400, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    _largeView(tester);
 
     await tester.pumpWidget(const SimmoApp());
+    await _open(tester, 'Simulation');
     // 35% of 4,000 €.
     expect(
       find.text(
@@ -96,31 +115,25 @@ void main() {
     await tester.pump();
 
     expect(find.text(groupDigits('1400')), findsOneWidget);
-    expect(find.textContaining('à saisir dans'), findsOneWidget);
+    expect(find.textContaining('à saisir dans « Budget »'), findsOneWidget);
   });
 
-  testWidgets('charges and an offer show in the budget and negotiation', (
+  testWidgets('charges show in the budget, an offer in the negotiation', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1400, 3000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    Finder field(String label) => find.descendant(
-      of: find.ancestor(of: find.text(label), matching: find.byType(Row)).first,
-      matching: find.byType(TextField),
-    );
+    _largeView(tester);
 
     await tester.pumpWidget(const SimmoApp());
+    await _open(tester, 'Budget');
     expect(find.text('Budget mensuel'), findsOneWidget);
-    expect(find.text('Votre offre'), findsNothing);
-
-    await tester.tap(find.text('Budget et négociation'));
-    await tester.pumpAndSettle();
-    await tester.enterText(field('Charges de copropriété (par mois)'), '245');
-    await tester.enterText(field('Votre offre'), '279000');
+    await tester.enterText(_field('Charges de copropriété (par mois)'), '245');
     await tester.pump();
-
     expect(find.text(euros(245)), findsOneWidget);
+
+    await _open(tester, 'Le bien');
+    expect(find.text('Budget mensuel'), findsNothing);
+    await tester.enterText(_field('Votre offre'), '279000');
+    await tester.pump();
     expect(find.text(euros(279000)), findsOneWidget);
   });
 
@@ -139,12 +152,14 @@ void main() {
     ]);
 
     await tester.pumpWidget(SimmoApp(saved: saved));
-    expect(find.text('69 Rue Louis Becker, Villeurbanne'), findsOneWidget);
+    expect(find.text('69 Rue Louis Becker, Villeurbanne'), findsWidgets);
 
     await tester.tap(find.text('Nouveau projet'));
     await tester.pump();
 
-    expect(find.text('Projet 2'), findsOneWidget);
+    expect(find.text('Projet 2'), findsWidgets);
+    // Opened on its property, which names it.
+    expect(find.text('Adresse et surface'), findsOneWidget);
     expect(find.textContaining('${euros(5100)} nets par mois'), findsOneWidget);
     expect(saved.active, 1);
     final added = saved.projects[1].input;
@@ -164,15 +179,14 @@ void main() {
     ]);
 
     await tester.pumpWidget(SimmoApp(saved: saved));
-    expect(find.textContaining('Commune à tous vos projets'), findsOneWidget);
-    // Folded once projects are kept.
+    // The situation has a page of its own.
     expect(find.text('Revenus nets mensuels'), findsNothing);
-    await tester.tap(find.text('Votre situation'));
-    await tester.pumpAndSettle();
+    await _open(tester, 'Votre situation');
+    expect(find.text('Commune à tous vos projets'), findsOneWidget);
     await tester.enterText(_field('Revenus nets mensuels'), '5200');
     await tester.pump();
-    await tester.tap(find.text('Projet 2'));
-    await tester.pump();
+    await _open(tester, 'Projet 2');
+    await _open(tester, 'Votre situation');
 
     expect(find.text(groupDigits('5200')), findsOneWidget);
     final [first, second] = saved.projects;
@@ -193,28 +207,27 @@ void main() {
       const SimulationInput(address: _address),
       const SimulationInput(netMonthlyIncome: 5100),
     ]);
+    Future<void> deleteFirst(String answer) async {
+      await tester.tap(find.byTooltip('Options du projet').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Supprimer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Supprimer ce projet ?'), findsOneWidget);
+      await tester.tap(find.text(answer));
+      await tester.pumpAndSettle();
+    }
 
     await tester.pumpWidget(SimmoApp(saved: saved));
-    await tester.tap(find.byTooltip('Supprimer le projet'));
-    await tester.pumpAndSettle();
-    expect(find.text('Supprimer ce projet ?'), findsOneWidget);
-    await tester.tap(find.text('Annuler'));
-    await tester.pumpAndSettle();
+    await deleteFirst('Annuler');
     expect(saved.projects, hasLength(2));
 
-    await tester.tap(find.byTooltip('Supprimer le projet'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Supprimer'));
-    await tester.pumpAndSettle();
+    await deleteFirst('Supprimer');
     expect(find.text('69 Rue Louis Becker, Villeurbanne'), findsNothing);
     expect(saved.projects.single.input.netMonthlyIncome, 5100);
 
     // The last project gives way to a new one, for the same buyer.
-    await tester.tap(find.byTooltip('Supprimer le projet'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Supprimer'));
-    await tester.pumpAndSettle();
-    expect(find.text('Projet 1'), findsOneWidget);
+    await deleteFirst('Supprimer');
+    expect(find.text('Projet 1'), findsWidgets);
     expect(saved.projects.single.input.netMonthlyIncome, 5100);
   });
 
@@ -230,23 +243,66 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Lien partagé'), findsOneWidget);
-    expect(find.textContaining('Celle du lien partagé'), findsOneWidget);
-    await tester.tap(find.text('Votre situation'));
-    await tester.pumpAndSettle();
+    expect(find.text('Lien partagé'), findsWidgets);
+    // Its buyer is not the user's.
+    await _open(tester, 'Situation');
     await tester.enterText(_field('Revenus nets mensuels'), '3300');
     await tester.pump();
     expect(saved.projects.single.input.netMonthlyIncome, 5100);
 
-    await tester.tap(find.text('Projet 1'));
-    await tester.pump();
+    await _open(tester, 'Votre situation');
     expect(find.text(groupDigits('5100')), findsOneWidget);
 
-    await tester.tap(find.text('Lien partagé'));
-    await tester.pump();
+    await _open(tester, 'Lien partagé');
+    await _open(tester, 'Situation');
     expect(find.text(groupDigits('3300')), findsOneWidget);
-    await tester.tap(find.byTooltip('Fermer'));
-    await tester.pump();
+    await tester.tap(find.byTooltip('Options du projet').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fermer'));
+    await tester.pumpAndSettle();
     expect(find.text('Lien partagé'), findsNothing);
+  });
+
+  testWidgets('the menu folds to its icons; financing is to come', (
+    tester,
+  ) async {
+    _largeView(tester);
+
+    await tester.pumpWidget(
+      SimmoApp(saved: await _saved([const SimulationInput()])),
+    );
+    await _open(tester, 'Financement');
+    expect(find.text('Bientôt disponible'), findsOneWidget);
+
+    await tester.tap(find.text('Réduire le menu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Votre situation'), findsNothing);
+    await tester.tap(find.byTooltip('Votre situation'));
+    await tester.pump();
+    expect(find.text('Revenus nets mensuels'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Agrandir le menu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Votre situation'), findsWidgets);
+  });
+
+  testWidgets('on a phone, the menu is a drawer', (tester) async {
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      SimmoApp(saved: await _saved([const SimulationInput()])),
+    );
+    expect(find.text('Nouveau projet'), findsNothing);
+    expect(find.text('Simulation'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.menu));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Budget'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nouveau projet'), findsNothing);
+    expect(find.text('Budget mensuel'), findsOneWidget);
   });
 }
