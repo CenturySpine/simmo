@@ -83,6 +83,74 @@ class PropertyAddress {
   int get hashCode => Object.hash(label, lat, lon, citycode);
 }
 
+/// The costs of the operation besides the price. Each is financed by the
+/// loans unless set aside: then the down payment pays it, as banks present it.
+enum Fee { notary, guarantee, bank, broker, agency, works, condoCalls }
+
+/// A cost the user adds (valuation, …).
+@immutable
+class FeeLine {
+  const FeeLine({this.label = '', this.amount = 0, this.financed = true});
+
+  final String label;
+  final double amount;
+  final bool financed;
+
+  FeeLine copyWith({String? label, double? amount, bool? financed}) => FeeLine(
+    label: label ?? this.label,
+    amount: amount ?? this.amount,
+    financed: financed ?? this.financed,
+  );
+}
+
+/// A loan of a fixed amount besides the main loan, the PTZ and Action
+/// Logement (home savings loan, …), with its own rate, duration and
+/// insurance.
+@immutable
+class LoanLine {
+  const LoanLine({
+    this.name = '',
+    this.amount = 0,
+    this.rate = 0,
+    this.months = 60,
+    this.insuranceRate,
+    this.actuarial = false,
+    this.insuranceOnBalance = false,
+  });
+
+  final String name;
+  final double amount;
+  final double rate;
+  final int months;
+
+  /// `null` = the main loan's insurance rate.
+  final double? insuranceRate;
+
+  /// [rate] is an actuarial rate (home savings loans), not a nominal one.
+  final bool actuarial;
+
+  /// Insurance on the remaining capital rather than the initial one.
+  final bool insuranceOnBalance;
+
+  LoanLine copyWith({
+    String? name,
+    double? amount,
+    double? rate,
+    int? months,
+    ValueGetter<double?>? insuranceRate,
+    bool? actuarial,
+    bool? insuranceOnBalance,
+  }) => LoanLine(
+    name: name ?? this.name,
+    amount: amount ?? this.amount,
+    rate: rate ?? this.rate,
+    months: months ?? this.months,
+    insuranceRate: insuranceRate != null ? insuranceRate() : this.insuranceRate,
+    actuarial: actuarial ?? this.actuarial,
+    insuranceOnBalance: insuranceOnBalance ?? this.insuranceOnBalance,
+  );
+}
+
 /// Everything the user can set. Rates are fractions (0.035 = 3.5%), amounts
 /// in euros, durations in months.
 @immutable
@@ -138,6 +206,14 @@ class SimulationInput {
     this.maxPrice = 0,
     this.address,
     this.surface = 0,
+    this.notaryFees,
+    this.unfinanced = const {},
+    this.extraFees = const [],
+    this.extraLoans = const [],
+    this.firstTierPayment,
+    this.insuranceOnBalance = false,
+    this.resaleYears = 0,
+    this.guaranteeRelease = 0,
   });
 
   // --- Main parameters -----------------------------------------------------
@@ -271,6 +347,31 @@ class SimulationInput {
   /// Living area in m², 0 = not typed.
   final double surface;
 
+  // --- Financing lines -------------------------------------------------------
+  /// Notary fees typed by the user; `null` = estimated.
+  final double? notaryFees;
+
+  /// Fees paid by the down payment rather than financed.
+  final Set<Fee> unfinanced;
+  final List<FeeLine> extraFees;
+  final List<LoanLine> extraLoans;
+
+  /// Main loan payment (insurance excluded) while the other loans run,
+  /// typed to follow a bank's smoothing; `null` = the total stays flat.
+  final double? firstTierPayment;
+
+  /// Insurance of the main loan, PTZ and Action Logement on the remaining
+  /// capital rather than the initial one.
+  final bool insuranceOnBalance;
+
+  // --- Resale ----------------------------------------------------------------
+  /// Cost of the loans if the property is sold after this many years;
+  /// 0 = not studied.
+  final int resaleYears;
+
+  /// Fee to lift the guarantee on resale (mortgage release).
+  final double guaranteeRelease;
+
   double get monthlyPropertyTax => propertyTax / 12;
 
   /// Monthly saving for the co-ownership works to come.
@@ -351,6 +452,14 @@ class SimulationInput {
     double? maxPrice,
     ValueGetter<PropertyAddress?>? address,
     double? surface,
+    ValueGetter<double?>? notaryFees,
+    Set<Fee>? unfinanced,
+    List<FeeLine>? extraFees,
+    List<LoanLine>? extraLoans,
+    ValueGetter<double?>? firstTierPayment,
+    bool? insuranceOnBalance,
+    int? resaleYears,
+    double? guaranteeRelease,
   }) => SimulationInput(
     computed: computed ?? this.computed,
     price: price ?? this.price,
@@ -404,5 +513,15 @@ class SimulationInput {
     maxPrice: maxPrice ?? this.maxPrice,
     address: address != null ? address() : this.address,
     surface: surface ?? this.surface,
+    notaryFees: notaryFees != null ? notaryFees() : this.notaryFees,
+    unfinanced: unfinanced ?? this.unfinanced,
+    extraFees: extraFees ?? this.extraFees,
+    extraLoans: extraLoans ?? this.extraLoans,
+    firstTierPayment: firstTierPayment != null
+        ? firstTierPayment()
+        : this.firstTierPayment,
+    insuranceOnBalance: insuranceOnBalance ?? this.insuranceOnBalance,
+    resaleYears: resaleYears ?? this.resaleYears,
+    guaranteeRelease: guaranteeRelease ?? this.guaranteeRelease,
   );
 }

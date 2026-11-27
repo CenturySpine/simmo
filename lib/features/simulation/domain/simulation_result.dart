@@ -1,10 +1,23 @@
 import 'ptz.dart';
+import 'simulation_input.dart';
 
-enum LoanKind { main, ptz, actionLogement }
+/// [other]: one of [SimulationInput.extraLoans].
+enum LoanKind { main, ptz, actionLogement, other }
+
+/// A cost of the operation: one of [Fee], or a line the user added ([label]).
+class FeeAmount {
+  const FeeAmount(this.kind, this.label, this.amount, {required this.financed});
+
+  final Fee? kind;
+  final String label;
+  final double amount;
+  final bool financed;
+}
 
 class LoanResult {
   const LoanResult({
     required this.kind,
+    this.name = '',
     required this.amount,
     required this.rate,
     required this.months,
@@ -14,9 +27,15 @@ class LoanResult {
     required this.interest,
     required this.insuranceTotal,
     required this.tiers,
+    required this.insuranceRate,
+    required this.taeg,
+    required this.taea,
   });
 
   final LoanKind kind;
+
+  /// As typed, for [LoanKind.other].
+  final String name;
   final double amount;
   final double rate;
 
@@ -32,6 +51,46 @@ class LoanResult {
 
   /// Credit part of the payment by period (several when smoothed).
   final List<PaymentTier> tiers;
+
+  /// Insurance rate on the initial capital.
+  final double insuranceRate;
+
+  /// APR of this loan, insurance and its share of the credit fees included
+  /// (bank and broker fees on the first loan, the guarantee pro rata).
+  final double? taeg;
+
+  /// Insurance part of [taeg] (TAEA).
+  final double? taea;
+}
+
+/// What the loans cost if the property is sold after [months]: interest and
+/// insurance paid until then, credit fees, early repayment penalties and the
+/// guarantee release.
+class Resale {
+  const Resale({
+    required this.months,
+    required this.interest,
+    required this.insurance,
+    required this.fees,
+    required this.remaining,
+    required this.penalties,
+    required this.guaranteeRelease,
+  });
+
+  final int months;
+  final double interest;
+  final double insurance;
+
+  /// Bank, broker and guarantee fees.
+  final double fees;
+
+  /// Capital repaid on the sale.
+  final double remaining;
+  final double penalties;
+  final double guaranteeRelease;
+
+  double get total =>
+      interest + insurance + fees + penalties + guaranteeRelease;
 }
 
 /// Months [from] to [to] (1-based, inclusive) pay [amount] in total.
@@ -56,6 +115,8 @@ class SimulationResult {
     required this.works,
     required this.agencyFees,
     required this.condoCalls,
+    required this.fees,
+    required this.unfinancedFees,
     required this.totalCost,
     required this.loans,
     required this.tiers,
@@ -73,6 +134,7 @@ class SimulationResult {
     required this.creditCost,
     required this.taeg,
     required this.ptz,
+    this.resale,
   });
 
   /// False when no value of the solved parameter meets the target effort.
@@ -89,6 +151,12 @@ class SimulationResult {
 
   /// Co-ownership calls for funds left to the buyer.
   final double condoCalls;
+
+  /// Every cost besides the price, in display order.
+  final List<FeeAmount> fees;
+
+  /// Fees paid by the down payment.
+  final double unfinancedFees;
 
   /// Everything to finance: price, notary, fees, guarantee, works, agency,
   /// co-ownership calls.
@@ -120,9 +188,21 @@ class SimulationResult {
   /// Interest + insurance + bank, broker and guarantee fees.
   final double creditCost;
 
-  /// Main loan APR (fees and insurance included), null without a loan.
+  /// APR of all the loans together (credit fees and insurance included),
+  /// null without a loan.
   final double? taeg;
   final PtzOutcome ptz;
+
+  /// Null when no resale is studied.
+  final Resale? resale;
+
+  /// Rates weighted by amount and duration, as banks quote it.
+  double get averageRate {
+    final weight = loans.fold(0.0, (s, l) => s + l.amount * l.months);
+    return weight > 0
+        ? loans.fold(0.0, (s, l) => s + l.rate * l.amount * l.months) / weight
+        : 0;
+  }
 
   double get borrowed => loans.fold(0, (sum, loan) => sum + loan.amount);
   double get downPaymentShare => totalCost > 0 ? downPayment / totalCost : 0;

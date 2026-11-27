@@ -155,9 +155,6 @@ class SideMenu extends StatelessWidget {
                   collapsed: narrow,
                   indent: true,
                   onTap: () => project.onSection(s),
-                  trailing: s == ProjectSection.financing
-                      ? const _Soon()
-                      : null,
                 ),
             ],
           ),
@@ -400,29 +397,4 @@ class _Options extends StatelessWidget {
       ],
     ),
   );
-}
-
-/// The page exists, its content is to come.
-class _Soon extends StatelessWidget {
-  const _Soon();
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.surfaceMuted,
-          borderRadius: BorderRadius.circular(AppRadius.small),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          child: Text(
-            'Bientôt',
-            style: Theme.of(context).textTheme.labelMedium,
-          ),
-        ),
-      ),
-    );
-  }
 }

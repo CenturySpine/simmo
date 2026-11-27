@@ -13,8 +13,10 @@ String shareLink(SimulationInput input) => '$siteUrl#${encodeInput(input)}';
 /// Format version, first byte of the code. Fields below are read in this
 /// exact order: never reorder them; a change of layout gets a new version.
 /// Version 2 appends the housing budget and negotiation to version 1, version 3
-/// the surface and the address, version 4 the all-in effort mode.
-const _version = 4;
+/// the surface and the address, version 4 the all-in effort mode, version 5
+/// the financing lines (typed notary fees, unfinanced fees, added fees and
+/// loans, first tier, insurance base, resale).
+const _version = 5;
 
 /// Amounts are stored in cents, rates in units of 1e-7, coordinates in
 /// millionths of a degree.
@@ -105,6 +107,31 @@ String encodeInput(SimulationInput i) {
   // The all-in mode also reads as "debt ratio" in the flags above.
   out.byte(i.effortMode == EffortMode.allIn ? 1 : 0);
   out.varint((i.housingBudget * _cents).round());
+  final notary = i.notaryFees;
+  out.byte(notary == null ? 0 : 1);
+  if (notary != null) out.varint((notary * _cents).round());
+  out.flags([for (final fee in Fee.values) i.unfinanced.contains(fee)]);
+  out.varint(i.extraFees.length);
+  for (final fee in i.extraFees) {
+    out.text(fee.label);
+    out.varint((fee.amount * _cents).round());
+    out.byte(fee.financed ? 1 : 0);
+  }
+  out.varint(i.extraLoans.length);
+  for (final loan in i.extraLoans) {
+    final insurance = loan.insuranceRate;
+    out.text(loan.name);
+    out.varint((loan.amount * _cents).round());
+    out.varint((loan.rate * _rateUnit).round());
+    out.varint(loan.months);
+    out.flags([insurance != null, loan.actuarial, loan.insuranceOnBalance]);
+    if (insurance != null) out.varint((insurance * _rateUnit).round());
+  }
+  final firstTier = i.firstTierPayment;
+  out.flags([firstTier != null, i.insuranceOnBalance]);
+  if (firstTier != null) out.varint((firstTier * _cents).round());
+  out.varint(i.resaleYears);
+  out.varint((i.guaranteeRelease * _cents).round());
   return base64Url.encode(out.bytes).replaceAll('=', '');
 }
 
@@ -177,6 +204,36 @@ SimulationInput? decodeInput(String fragment) {
     final v4 = version >= 4;
     final allIn = v4 && r.byte() == 1;
     final housingBudget = v4 ? amount() : none.housingBudget;
+    final v5 = version >= 5;
+    final notaryFees = v5 && r.byte() == 1 ? amount() : null;
+    final unfinancedFlags = v5 ? r.flags() : const <bool>[];
+    final extraFees = [
+      for (var k = v5 ? r.varint() : 0; k > 0; k--)
+        FeeLine(label: r.text(), amount: amount(), financed: r.byte() == 1),
+    ];
+    final extraLoans = <LoanLine>[];
+    for (var k = v5 ? r.varint() : 0; k > 0; k--) {
+      final name = r.text();
+      final loanAmount = amount();
+      final loanRate = rate();
+      final months = r.varint();
+      final lf = r.flags();
+      extraLoans.add(
+        LoanLine(
+          name: name,
+          amount: loanAmount,
+          rate: loanRate,
+          months: months,
+          insuranceRate: lf[0] ? rate() : null,
+          actuarial: lf[1],
+          insuranceOnBalance: lf[2],
+        ),
+      );
+    }
+    final mf = v5 ? r.flags() : List.filled(8, false);
+    final firstTierPayment = mf[0] ? amount() : null;
+    final resaleYears = v5 ? r.varint() : none.resaleYears;
+    final guaranteeRelease = v5 ? amount() : none.guaranteeRelease;
     if (!r.done) return null;
 
     return SimulationInput(
@@ -236,6 +293,18 @@ SimulationInput? decodeInput(String fragment) {
       maxPrice: maxPrice,
       address: address,
       surface: surface,
+      notaryFees: notaryFees,
+      unfinanced: {
+        for (final fee in Fee.values)
+          if (fee.index < unfinancedFlags.length && unfinancedFlags[fee.index])
+            fee,
+      },
+      extraFees: extraFees,
+      extraLoans: extraLoans,
+      firstTierPayment: firstTierPayment,
+      insuranceOnBalance: mf[1],
+      resaleYears: resaleYears,
+      guaranteeRelease: guaranteeRelease,
     );
   } on Object {
     // Not a code from this app (bad base64, truncated, unknown field).

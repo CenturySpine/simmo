@@ -3,7 +3,9 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../../shared/section_card.dart';
-import '../../financing/ui/financing_page.dart';
+import '../../financing/ui/fees_card.dart';
+import '../../financing/ui/loans_card.dart';
+import '../../financing/ui/resale_card.dart';
 import '../domain/project.dart';
 import '../domain/rules.dart';
 import '../domain/simulation_input.dart';
@@ -16,10 +18,9 @@ import 'results.dart';
 
 /// The pages of a project, in menu order.
 enum ProjectSection {
-  simulation('Simulation', Icons.calculate_outlined),
+  financing('Financement', Icons.calculate_outlined),
   property('Le bien', Icons.house_outlined),
-  budget('Budget', Icons.account_balance_wallet_outlined),
-  financing('Financement', Icons.account_balance_outlined);
+  budget('Budget', Icons.account_balance_wallet_outlined);
 
   const ProjectSection(this.label, this.icon);
 
@@ -104,7 +105,7 @@ class ProjectView extends StatelessWidget {
   Widget build(BuildContext context) {
     final result = simulate(_input);
     return switch (section) {
-      ProjectSection.simulation => _Columns(
+      ProjectSection.financing => _Columns(
         wide: wide,
         lead: SummaryCard(input: _input, result: result),
         inputs: [
@@ -115,9 +116,13 @@ class ProjectView extends StatelessWidget {
             onChanged: _set,
             onEffortMode: _effortMode,
           ),
-          AdvancedParams(input: _input, result: result, onChanged: _set),
+          FeesCard(input: _input, result: result, onChanged: _set),
+          LoansCard(input: _input, result: result, onChanged: _set),
         ],
-        results: [LoanDetails(result: result)],
+        results: [
+          LoanDetails(result: result),
+          ResaleCard(input: _input, result: result, onChanged: _set),
+        ],
       ),
       ProjectSection.property => _Columns(
         wide: wide,
@@ -146,7 +151,6 @@ class ProjectView extends StatelessWidget {
         inputs: [BudgetParams(input: _input, onChanged: _set)],
         results: [BudgetCard(input: _input, result: result)],
       ),
-      ProjectSection.financing => const FinancingPage(),
     };
   }
 }

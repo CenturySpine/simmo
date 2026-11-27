@@ -35,15 +35,20 @@ SimulationResult simulate(SimulationInput input) {
       final best = _bisect(0, 20e6, (p) => monthly(p, down, months) <= target);
       return _result(input, _plan(input, best.floorToDouble(), down, months));
     }
-    // Down payment.
-    if (monthly(price, 0, months) <= target) {
-      return _result(input, _plan(input, price, 0, months));
+    // Down payment: it pays at least the fees not financed.
+    final floor = _minDown(input, price);
+    if (monthly(price, floor, months) <= target) {
+      return _result(input, _plan(input, price, floor, months));
     }
     final all = _fixedCosts(input, price);
     if (target < 0) {
       return _result(input, _plan(input, price, all, months), feasible: false);
     }
-    final least = _bisect(all, 0, (d) => monthly(price, d, months) <= target);
+    final least = _bisect(
+      all,
+      floor,
+      (d) => monthly(price, d, months) <= target,
+    );
     return _result(input, _plan(input, price, least.ceilToDouble(), months));
   }
 
@@ -62,7 +67,10 @@ SimulationResult simulate(SimulationInput input) {
     final ptz = ptzOutcome(input, _operationCost(input, price));
     final guarantee = loan > 0 ? _split(input, ptz, loan).guarantee : 0;
     down = _fixedCosts(input, price) + guarantee - loan;
-    feasible = down >= 0;
+    feasible =
+        down >=
+        _unfinancedFixed(input, price) +
+            (input.unfinanced.contains(Fee.guarantee) ? guarantee : 0);
     down = max(0, down);
   }
   if (computed.contains(MainField.payment)) {
@@ -106,8 +114,8 @@ SimulationResult _shortestDuration(
   return _result(input, _plan(input, price, down, 360), feasible: false);
 }
 
-/// Price, notary fees, works, agency, co-ownership calls, bank and broker
-/// fees: everything to finance except the guarantee.
+/// Price, notary fees, works, agency, co-ownership calls, bank, broker and
+/// added fees: everything to pay except the guarantee.
 double _fixedCosts(SimulationInput input, double price) =>
     price +
     _notary(input, price) +
@@ -115,29 +123,63 @@ double _fixedCosts(SimulationInput input, double price) =>
     input.agencyFees +
     input.condoCalls +
     input.bankFees +
-    input.brokerFees;
+    input.brokerFees +
+    input.extraFees.fold(0.0, (sum, fee) => sum + fee.amount);
 
-double _notary(SimulationInput input, double price) => notaryFees(
-  price: price,
-  newBuild: input.propertyKind == PropertyKind.newBuild,
-  departmentRate: input.firstTimeBuyer || !input.raisedTransferTax
-      ? Rules.departmentRateStandard
-      : Rules.departmentRateRaised,
-  furniture: input.furniture,
-  miscFees: input.notaryMiscFees,
-);
+/// The fixed costs besides the price, as [Fee] amounts.
+Map<Fee, double> _feeAmounts(SimulationInput input, double price) => {
+  Fee.notary: _notary(input, price),
+  Fee.agency: input.agencyFees,
+  Fee.works: input.works,
+  Fee.condoCalls: input.condoCalls,
+  Fee.bank: input.bankFees,
+  Fee.broker: input.brokerFees,
+};
+
+/// Fees left to the down payment, the guarantee aside.
+double _unfinancedFixed(SimulationInput input, double price) =>
+    _feeAmounts(input, price).entries
+        .where((e) => input.unfinanced.contains(e.key))
+        .fold(0.0, (sum, e) => sum + e.value) +
+    input.extraFees
+        .where((fee) => !fee.financed)
+        .fold(0.0, (sum, fee) => sum + fee.amount);
+
+/// Least down payment: the fees not financed.
+double _minDown(SimulationInput input, double price) {
+  final fixed = _unfinancedFixed(input, price);
+  if (!input.unfinanced.contains(Fee.guarantee)) return fixed;
+  final ptz = ptzOutcome(input, _operationCost(input, price));
+  final (_, split) = _financing(input, ptz, _fixedCosts(input, price) - fixed);
+  return fixed + split.guarantee;
+}
+
+double _notary(SimulationInput input, double price) =>
+    input.notaryFees ??
+    notaryFees(
+      price: price,
+      newBuild: input.propertyKind == PropertyKind.newBuild,
+      departmentRate: input.firstTimeBuyer || !input.raisedTransferTax
+          ? Rules.departmentRateStandard
+          : Rules.departmentRateRaised,
+      furniture: input.furniture,
+      miscFees: input.notaryMiscFees,
+    );
 
 /// Price, works and agency fees: the PTZ operation cost (notary excluded).
 double _operationCost(SimulationInput input, double price) =>
     price + input.works + input.agencyFees;
 
-/// A total loan split between the PTZ, Action Logement and the main loan,
-/// with the guarantee it costs.
+/// A total loan split between the PTZ, Action Logement, the added loans and
+/// the main loan, with the guarantee it costs.
 class _Split {
-  _Split(this.ptz, this.actionLogement, this.main, this.guarantee);
+  _Split(this.ptz, this.actionLogement, this.extras, this.main, this.guarantee);
 
   final double ptz;
   final double actionLogement;
+
+  /// One amount per [SimulationInput.extraLoans].
+  final List<double> extras;
   final double main;
   final double guarantee;
 }
@@ -145,21 +187,25 @@ class _Split {
 _Split _split(SimulationInput input, PtzOutcome ptz, double borrowed) {
   final ratio = ptz.otherLoansRatio;
   final ptzAmount = min(ptz.maxAmount, borrowed * ratio / (1 + ratio));
-  final al = max(
-    0.0,
-    min(
-      min(input.actionLogement, Rules.actionLogementMax),
-      borrowed - ptzAmount,
-    ),
-  );
-  final main = borrowed - ptzAmount - al;
+  var rest = borrowed - ptzAmount;
+  // Fixed amounts, within what is left to borrow.
+  double take(double amount) {
+    final taken = max(0.0, min(amount, rest));
+    rest -= taken;
+    return taken;
+  }
+
+  final al = take(min(input.actionLogement, Rules.actionLogementMax));
+  final extras = [for (final loan in input.extraLoans) take(loan.amount)];
+  final main = rest;
   double fee(double amount) =>
       creditLogementFee(amount, efficientHome: input.efficientHome);
   // Crédit Logement charges each loan; Action Logement needs no guarantee.
   final guarantee = borrowed <= 0
       ? 0.0
-      : input.guaranteeFees ?? fee(main) + fee(ptzAmount);
-  return _Split(ptzAmount, al, main, guarantee);
+      : input.guaranteeFees ??
+            fee(main) + fee(ptzAmount) + extras.fold(0.0, (s, a) => s + fee(a));
+  return _Split(ptzAmount, al, extras, main, guarantee);
 }
 
 /// Total borrowed and its split. The guarantee is financed too: fixed point
@@ -225,22 +271,73 @@ class _Loan {
     this.kind,
     this.amount,
     this.rate,
+    double monthlyRate,
     this.deferral,
     this.payments,
-    this.insurance,
-  );
+    this.insuranceRate,
+    double coverage, {
+    bool onBalance = false,
+    this.name = '',
+  }) : _monthlyRate = monthlyRate {
+    var balance = amount;
+    for (final payment in payments) {
+      _balances.add(balance);
+      insurances.add(
+        (onBalance ? max(0.0, balance) : amount) *
+            insuranceRate *
+            coverage /
+            12,
+      );
+      balance = balance * (1 + monthlyRate) - payment;
+    }
+  }
 
   final LoanKind kind;
+  final String name;
   final double amount;
   final double rate;
+  final double _monthlyRate;
   final int deferral;
 
   /// Credit part of each monthly payment.
   final List<double> payments;
-  final double insurance;
+  final double insuranceRate;
+
+  /// Insurance of each month: fixed on the initial capital, or falling with
+  /// the remaining one.
+  final insurances = <double>[];
+
+  /// Capital remaining at the start of each month.
+  final _balances = <double>[];
 
   int get months => payments.length;
   double get interest => payments.fold(0.0, (a, b) => a + b) - amount;
+  double get insuranceTotal => insurances.fold(0.0, (a, b) => a + b);
+
+  /// Credit and insurance of month [t] (0-based), 0 once repaid.
+  double total(int t) => t < months ? payments[t] + insurances[t] : 0;
+
+  /// Capital remaining after [month] months.
+  double balanceAfter(int month) =>
+      month >= months ? 0 : max(0.0, _balances[month]);
+
+  double interestUntil(int month) {
+    var sum = 0.0;
+    for (var t = 0; t < min(month, months); t++) {
+      sum += _balances[t] * _monthlyRate;
+    }
+    return sum;
+  }
+
+  double insuranceUntil(int month) =>
+      insurances.take(month).fold(0.0, (a, b) => a + b);
+
+  /// Early repayment penalty after [month] months: six months of interest,
+  /// at most 3% of the capital remaining (Code de la consommation L313-47).
+  double penaltyAfter(int month) {
+    final balance = balanceAfter(month);
+    return min(balance * _monthlyRate * 6, balance * 0.03);
+  }
 }
 
 class _Plan {
@@ -271,6 +368,11 @@ class _Plan {
   double get maxMonthly => totals.fold(0.0, max);
 }
 
+/// Monthly rate of a loan: proportional to a nominal rate, equivalent to
+/// an actuarial one.
+double _monthly(double rate, {bool actuarial = false}) =>
+    actuarial ? pow(1 + rate, 1 / 12) - 1 : rate / 12;
+
 _Plan _plan(SimulationInput input, double price, double down, int months) {
   final notary = _notary(input, price);
   final operationCost = _operationCost(input, price);
@@ -281,47 +383,87 @@ _Plan _plan(SimulationInput input, double price, double down, int months) {
   final alAmount = split.actionLogement;
   final mainAmount = split.main;
   final insuranceRate = _insuranceRate(input);
-
-  double insurance(double amount) =>
-      amount * insuranceRate * input.insuranceCoverage / 12;
+  final coverage = input.insuranceCoverage;
+  final onBalance = input.insuranceOnBalance;
 
   final aids = <_Loan>[];
   if (ptzAmount > 0) {
     final deferral = min(ptz.deferralMonths, months);
     final repayment = ptzAmount / ptz.repaymentMonths;
     aids.add(
-      _Loan(LoanKind.ptz, ptzAmount, 0, deferral, [
-        for (var t = 0; t < deferral; t++) 0,
-        for (var t = 0; t < ptz.repaymentMonths; t++) repayment,
-      ], insurance(ptzAmount)),
+      _Loan(
+        LoanKind.ptz,
+        ptzAmount,
+        0,
+        0,
+        deferral,
+        [
+          for (var t = 0; t < deferral; t++) 0,
+          for (var t = 0; t < ptz.repaymentMonths; t++) repayment,
+        ],
+        insuranceRate,
+        coverage,
+        onBalance: onBalance,
+      ),
     );
   }
   if (alAmount > 0) {
     final alMonths = min(months, Rules.actionLogementMaxMonths);
-    final payment = _annuity(alAmount, Rules.actionLogementRate / 12, alMonths);
+    final alRate = _monthly(Rules.actionLogementRate);
     aids.add(
       _Loan(
         LoanKind.actionLogement,
         alAmount,
         Rules.actionLogementRate,
+        alRate,
         0,
-        List.filled(alMonths, payment),
-        insurance(alAmount),
+        List.filled(alMonths, _annuity(alAmount, alRate, alMonths)),
+        insuranceRate,
+        coverage,
+        onBalance: onBalance,
+      ),
+    );
+  }
+  for (final (k, line) in input.extraLoans.indexed) {
+    final amount = split.extras[k];
+    if (amount <= 0 || line.months <= 0) continue;
+    final rate = _monthly(line.rate, actuarial: line.actuarial);
+    aids.add(
+      _Loan(
+        LoanKind.other,
+        amount,
+        line.rate,
+        rate,
+        0,
+        List.filled(line.months, _annuity(amount, rate, line.months)),
+        line.insuranceRate ?? insuranceRate,
+        coverage,
+        onBalance: line.insuranceOnBalance,
+        name: line.name,
       ),
     );
   }
 
-  final monthlyRate = input.rate / 12;
+  final monthlyRate = _monthly(input.rate);
+  final firstTier = input.firstTierPayment;
   List<double> mainPayments;
-  if (input.smoothing && aids.isNotEmpty) {
+  if (input.smoothing && aids.isNotEmpty && firstTier != null) {
+    // The bank's first tier while the other loans run, then the annuity of
+    // what remains.
+    final n = min(months - 1, aids.fold(0, (m, loan) => max(m, loan.months)));
+    var balance = mainAmount;
+    for (var t = 0; t < n; t++) {
+      balance = balance * (1 + monthlyRate) - firstTier;
+    }
+    mainPayments = [
+      for (var t = 0; t < n; t++) firstTier,
+      ...List.filled(months - n, _annuity(balance, monthlyRate, months - n)),
+    ];
+  } else if (input.smoothing && aids.isNotEmpty) {
     // Insurance included, so the total (not just the credit part) is flat.
     final others = List.generate(
       months,
-      (t) => aids.fold(
-        0.0,
-        (sum, loan) =>
-            sum + (t < loan.months ? loan.payments[t] + loan.insurance : 0),
-      ),
+      (t) => aids.fold(0.0, (sum, loan) => sum + loan.total(t)),
     );
     mainPayments = _smoothed(mainAmount, monthlyRate, others);
   } else {
@@ -336,9 +478,12 @@ _Plan _plan(SimulationInput input, double price, double down, int months) {
         LoanKind.main,
         mainAmount,
         input.rate,
+        monthlyRate,
         0,
         mainPayments,
-        insurance(mainAmount),
+        insuranceRate,
+        coverage,
+        onBalance: onBalance,
       ),
     ...aids,
   ];
@@ -346,11 +491,7 @@ _Plan _plan(SimulationInput input, double price, double down, int months) {
   final horizon = loans.fold(0, (m, loan) => max(m, loan.months));
   final totals = List.generate(
     horizon,
-    (t) => loans.fold(
-      0.0,
-      (sum, loan) =>
-          sum + (t < loan.months ? loan.payments[t] + loan.insurance : 0),
-    ),
+    (t) => loans.fold(0.0, (sum, loan) => sum + loan.total(t)),
   );
 
   return _Plan(
@@ -359,13 +500,7 @@ _Plan _plan(SimulationInput input, double price, double down, int months) {
     months: months,
     notary: notary,
     guarantee: guarantee,
-    totalCost:
-        operationCost +
-        notary +
-        input.condoCalls +
-        input.bankFees +
-        input.brokerFees +
-        guarantee,
+    totalCost: _fixedCosts(input, price) + guarantee,
     ptz: ptz,
     loans: loans,
     totals: totals,
@@ -423,17 +558,72 @@ SimulationResult _result(
   final withholding = _withholdingRate(input);
   final tax = withholding * input.netMonthlyIncome;
   final monthly = plan.maxMonthly;
-  final main = plan.loans
-      .where((loan) => loan.kind == LoanKind.main)
-      .firstOrNull;
-  final fees = input.bankFees + input.brokerFees + plan.guarantee;
+  final creditFees = input.bankFees + input.brokerFees;
+  final fees = creditFees + plan.guarantee;
+  final borrowed = plan.loans.fold(0.0, (sum, loan) => sum + loan.amount);
+  final feeAmounts = {
+    ..._feeAmounts(input, plan.price),
+    Fee.guarantee: plan.guarantee,
+  };
+  final unfinanced =
+      feeAmounts.entries
+          .where((e) => input.unfinanced.contains(e.key))
+          .fold(0.0, (sum, e) => sum + e.value) +
+      input.extraFees
+          .where((fee) => !fee.financed)
+          .fold(0.0, (sum, fee) => sum + fee.amount);
+
+  // Bank and broker fees on the first loan, the guarantee pro rata.
+  LoanResult loanResult(int index, _Loan loan) {
+    final share =
+        (index == 0 ? creditFees : 0) +
+        (borrowed > 0 ? plan.guarantee * loan.amount / borrowed : 0);
+    final taeg = _apr(loan.amount - share, [
+      for (var t = 0; t < loan.months; t++) loan.total(t),
+    ]);
+    final withoutInsurance = _apr(loan.amount - share, loan.payments);
+    return LoanResult(
+      kind: loan.kind,
+      name: loan.name,
+      amount: loan.amount,
+      rate: loan.rate,
+      months: loan.months,
+      deferralMonths: loan.deferral,
+      firstPayment: loan.payments.first,
+      insuranceMonthly: loan.insurances.first,
+      interest: loan.interest,
+      insuranceTotal: loan.insuranceTotal,
+      tiers: _tiers(loan.payments),
+      insuranceRate: loan.insuranceRate,
+      taeg: taeg,
+      taea: taeg == null || withoutInsurance == null
+          ? null
+          : taeg - withoutInsurance,
+    );
+  }
+
+  final resaleMonths = input.resaleYears * 12;
+  double untilResale(double Function(_Loan) part) =>
+      plan.loans.fold(0.0, (sum, loan) => sum + part(loan));
+  final resale = resaleMonths <= 0
+      ? null
+      : Resale(
+          months: resaleMonths,
+          interest: untilResale((l) => l.interestUntil(resaleMonths)),
+          insurance: untilResale((l) => l.insuranceUntil(resaleMonths)),
+          fees: fees,
+          remaining: untilResale((l) => l.balanceAfter(resaleMonths)),
+          penalties: untilResale((l) => l.penaltyAfter(resaleMonths)),
+          guaranteeRelease: input.guaranteeRelease,
+        );
+
   final totalInterest = plan.loans.fold(
     0.0,
     (sum, loan) => sum + loan.interest,
   );
   final totalInsurance = plan.loans.fold(
     0.0,
-    (sum, loan) => sum + loan.insurance * loan.months,
+    (sum, loan) => sum + loan.insuranceTotal,
   );
 
   return SimulationResult(
@@ -448,22 +638,20 @@ SimulationResult _result(
     works: input.works,
     agencyFees: input.agencyFees,
     condoCalls: input.condoCalls,
-    totalCost: plan.totalCost,
-    loans: [
-      for (final loan in plan.loans)
-        LoanResult(
-          kind: loan.kind,
-          amount: loan.amount,
-          rate: loan.rate,
-          months: loan.months,
-          deferralMonths: loan.deferral,
-          firstPayment: loan.payments.first,
-          insuranceMonthly: loan.insurance,
-          interest: loan.interest,
-          insuranceTotal: loan.insurance * loan.months,
-          tiers: _tiers(loan.payments),
+    fees: [
+      for (final fee in Fee.values)
+        FeeAmount(
+          fee,
+          '',
+          feeAmounts[fee]!,
+          financed: !input.unfinanced.contains(fee),
         ),
+      for (final fee in input.extraFees)
+        FeeAmount(null, fee.label, fee.amount, financed: fee.financed),
     ],
+    unfinancedFees: unfinanced,
+    totalCost: plan.totalCost,
+    loans: [for (final (k, loan) in plan.loans.indexed) loanResult(k, loan)],
     tiers: _tiers(plan.totals),
     monthlyPayment: monthly,
     debtRatioBefore: income > 0
@@ -479,12 +667,9 @@ SimulationResult _result(
     totalInterest: totalInterest,
     totalInsurance: totalInsurance,
     creditCost: totalInterest + totalInsurance + fees,
-    taeg: main == null
-        ? null
-        : _apr(main.amount - fees, [
-            for (final p in main.payments) p + main.insurance,
-          ]),
+    taeg: borrowed > 0 ? _apr(borrowed - fees, plan.totals) : null,
     ptz: plan.ptz,
+    resale: resale,
   );
 }
 

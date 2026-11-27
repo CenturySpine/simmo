@@ -63,12 +63,12 @@ class _DashboardPageState extends State<DashboardPage> {
     if (_firstVisit) _projects = const [Project(SimulationInput())];
     _active = (saved?.active ?? 0).clamp(0, _projects.length - 1);
     _keys = [for (final _ in _projects) UniqueKey()];
-    _section = _firstVisit ? null : ProjectSection.simulation;
+    _section = _firstVisit ? null : ProjectSection.financing;
     final shared = decodeInput(widget.sharedFragment);
     if (shared != null) {
       _shared = Project.received(shared);
       _showShared = true;
-      _section = ProjectSection.simulation;
+      _section = ProjectSection.financing;
     }
   }
 
@@ -109,7 +109,7 @@ class _DashboardPageState extends State<DashboardPage> {
     _go(() {
       _showShared = false;
       _active = index;
-      _section = section ?? _section ?? ProjectSection.simulation;
+      _section = section ?? _section ?? ProjectSection.financing;
     });
     _save();
   }
@@ -293,7 +293,7 @@ class _DashboardPageState extends State<DashboardPage> {
             withSituation: true,
             onOpen: () => _go(() {
               _showShared = true;
-              _section ??= ProjectSection.simulation;
+              _section ??= ProjectSection.financing;
             }),
             onSection: (section) => _go(() {
               _showShared = true;
@@ -372,7 +372,7 @@ class _DashboardPageState extends State<DashboardPage> {
                         alignment: Alignment.centerRight,
                         child: FilledButton.icon(
                           onPressed: () =>
-                              _openProject(_active, ProjectSection.simulation),
+                              _openProject(_active, ProjectSection.financing),
                           icon: const Icon(Icons.arrow_forward),
                           iconAlignment: IconAlignment.end,
                           label: const Text('Voir la simulation'),

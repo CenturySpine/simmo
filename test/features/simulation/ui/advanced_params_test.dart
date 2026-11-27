@@ -30,11 +30,9 @@ void main() {
     await tester.pump();
     expect(text(), '42');
 
-    await tester.tap(find.text('Simulation'));
+    await tester.tap(find.text('Financement'));
     await tester.pump();
-    await tester.tap(find.text('Paramètres avancés'));
-    await tester.pumpAndSettle();
-    // Bank contract in the forties.
+    // Bank contract in the forties: the main loan's insurance.
     expect(find.text('0,44'), findsOneWidget);
   });
 }

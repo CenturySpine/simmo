@@ -34,6 +34,45 @@ SimulationInput brokerCase({required double price, required int years}) =>
     );
 
 void main() {
+  bankProposals();
+
+  group('financing lines', () {
+    final base = brokerCase(price: 300000, years: 25);
+
+    test('typed notary fees replace the estimate', () {
+      final r = simulate(base.copyWith(notaryFees: () => 25000));
+      expect(r.notaryFees, 25000);
+    });
+
+    test('an added fee is financed like the others', () {
+      final reference = simulate(base);
+      final r = simulate(
+        base.copyWith(
+          extraFees: const [FeeLine(label: 'Expertise', amount: 500)],
+        ),
+      );
+      expect(r.totalCost, closeTo(reference.totalCost + 500, 10));
+      expect(r.borrowed, greaterThan(reference.borrowed + 499));
+    });
+
+    test('a computed down payment pays the fees not financed', () {
+      final r = simulate(
+        base.copyWith(
+          computed: {MainField.downPayment, MainField.loan},
+          debtRatio: 0.5,
+          unfinanced: {Fee.notary},
+        ),
+      );
+      expect(r.downPayment, closeTo(r.notaryFees, 1));
+      expect(r.unfinancedFees, r.notaryFees);
+    });
+
+    test('one loan: its APR is the APR of the whole', () {
+      final r = simulate(base);
+      expect(r.mainLoan!.taeg, closeTo(r.taeg!, 1e-9));
+    });
+  });
+
   group('broker proposal, 25 years', () {
     final r = simulate(brokerCase(price: 300000, years: 25));
     final loan = r.mainLoan!;
@@ -309,5 +348,135 @@ void main() {
     );
     // (29 579 − 11 600) × 11 % + (50 000 − 29 579) × 30 %
     expect(tax, closeTo(8103.99, 0.01));
+  });
+}
+
+/// Two bank proposals for the same flat (25 years, 266 000 €, notary fees
+/// 21 200 €), as summed up for their comparison.
+///
+/// Offer A: a main loan at 3.80% and a 17 000 € home savings loan (CEL) at 3.19%
+/// over 5 years, an actuarial rate; bank insurance 0.32% of the initial
+/// capital on each; mortgage 1 509 € and dossier fees 2 000 € paid by the
+/// down payment. The bank's smoothing follows a rule of its own: its first
+/// tier (1 060.37 €) is typed.
+const _offerA = SimulationInput(
+  computed: {MainField.loan, MainField.payment},
+  price: 266000,
+  downPayment: 28000,
+  durationMonths: 300,
+  rate: 0.038,
+  notaryFees: 21200,
+  guaranteeFees: 1509,
+  bankFees: 2000,
+  brokerFees: 0,
+  unfinanced: {Fee.bank},
+  insuranceRate: 0.0032,
+  extraLoans: [
+    LoanLine(
+      name: 'CEL',
+      amount: 17000,
+      rate: 0.0319,
+      months: 60,
+      actuarial: true,
+    ),
+  ],
+  firstTierPayment: 1060.37,
+  resaleYears: 15,
+  guaranteeRelease: 1500,
+);
+
+/// Offer B: 265 800 € at an average 3.67% (detail of its loans not given),
+/// mutual guarantee 2 392.20 €, dossier fees 685 €, broker fees 2 900 €;
+/// insurance on the remaining capital, about 105 € the first month.
+const _offerB = SimulationInput(
+  computed: {MainField.downPayment, MainField.payment},
+  price: 266000,
+  loanAmount: 265800,
+  durationMonths: 300,
+  rate: 0.0367,
+  notaryFees: 21200,
+  guaranteeFees: 2392.20,
+  bankFees: 685,
+  brokerFees: 2900,
+  insuranceRate: 0.00474,
+  insuranceOnBalance: true,
+  resaleYears: 15,
+);
+
+void bankProposals() {
+  group('offer A, two loans', () {
+    final r = simulate(_offerA);
+    final [main, savings] = r.loans;
+
+    test('financing plan', () {
+      expect(r.totalCost, 290709);
+      expect(r.unfinancedFees, 2000);
+      expect(r.borrowed, closeTo(262709, 0.01));
+      expect(main.amount, closeTo(245709, 0.01));
+      expect(savings.kind, LoanKind.other);
+      expect(savings.name, 'CEL');
+      expect(savings.amount, 17000);
+    });
+
+    test('payments, to the cent', () {
+      expect(savings.months, 60);
+      expect(savings.firstPayment, closeTo(306.56, 0.005));
+      expect(main.tiers.map((t) => (t.from, t.to)), [(1, 60), (61, 300)]);
+      expect(main.tiers[0].amount, 1060.37);
+      expect(main.tiers[1].amount, closeTo(1352.29, 0.005));
+      expect(r.tiers.first.amount, closeTo(1436.98, 0.01));
+      expect(r.tiers.last.amount, closeTo(1417.81, 0.01));
+      expect(r.averageRate, closeTo(0.0379, 0.00005));
+    });
+
+    test('cost over 25 years', () {
+      // The bank rounds each payment to the cent: about 1 € apart.
+      expect(r.totalInterest, closeTo(143856, 2));
+      // Its insurance is rounded to the cent (65.52 € for 65.5224 €).
+      expect(r.totalInsurance, closeTo(19927.80, 1));
+      expect(r.creditCost, closeTo(167293, 2));
+    });
+
+    test('APR and insurance APR of each loan', () {
+      expect(main.taeg!, closeTo(0.0448, 0.00005));
+      expect(main.taea!, closeTo(0.0048, 0.00005));
+      expect(savings.taeg!, closeTo(0.0405, 0.00005));
+      expect(savings.taea!, closeTo(0.0062, 0.00005));
+    });
+
+    test('resale after 15 years', () {
+      final resale = r.resale!;
+      // The summary rounds each month's interest: 22 € more.
+      expect(resale.interest, closeTo(116433, 30));
+      expect(resale.insurance, closeTo(12065, 2));
+      expect(resale.fees, 3509);
+      expect(resale.penalties, closeTo(2562, 1));
+      expect(resale.total, closeTo(136069, 30));
+    });
+  });
+
+  group('offer B, insurance on the remaining capital', () {
+    final r = simulate(_offerB);
+    final loan = r.mainLoan!;
+
+    test('plan, payment and cost', () {
+      expect(r.totalCost, closeTo(293177.20, 0.01));
+      expect(r.downPayment, closeTo(27377.20, 0.01));
+      // The broker quotes 1 354.46 €.
+      expect(loan.firstPayment, closeTo(1354.46, 0.6));
+      expect(r.totalInterest, closeTo(140538, 170));
+      expect(
+        r.creditCost - r.totalInterest - r.totalInsurance,
+        closeTo(5977.20, 0.01),
+      );
+    });
+
+    test('insurance falls with the capital', () {
+      expect(loan.insuranceMonthly, closeTo(105, 0.1));
+      // 19 960 € quoted: the tariff also rises with age.
+      expect(r.totalInsurance, closeTo(18300, 150));
+      expect(r.resale!.insurance, closeTo(14800, 100));
+      expect(r.resale!.penalties, closeTo(2491, 10));
+    });
   });
 }

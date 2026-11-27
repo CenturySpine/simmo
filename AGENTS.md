@@ -70,11 +70,21 @@ déploie `api/` en fonctions.
   charges, taxe foncière, énergie et épargne travaux pour obtenir la mensualité).
 - Navigation : menu latéral (`side_menu.dart`), réductible aux icônes, tiroir sur téléphone
   (< 840 px). « Votre situation » en tête, puis les projets ; le projet affiché déplie ses pages
-  (`ProjectSection` dans `project_view.dart`) : Simulation (paramètres principaux et avancés,
+  (`ProjectSection` dans `project_view.dart`) : Financement (paramètres principaux, frais, prêts,
   synthèse, plan de financement, crédit), Le bien (adresse, surface, caractéristiques, ventes
-  autour, négociation), Budget (charges, travaux de copro, budget mensuel), Financement (à venir :
-  plans de financement et comparaison d'offres, par projet, `lib/features/financing/`). Une
-  première visite ouvre sur « Votre situation ».
+  autour, négociation), Budget (charges, travaux de copro, budget mensuel). Une première visite
+  ouvre sur « Votre situation ».
+- Financement (`lib/features/financing/`) : chaque frais se corrige à la main (notaire et
+  garantie estimés tant qu'ils ne sont pas saisis) et peut être non financé, donc payé par
+  l'apport, comme les banques le présentent ; un apport calculé couvre au moins ces frais. Lignes
+  de frais et de prêts ajoutables (`FeeLine`, `LoanLine`) : chaque prêt ajouté a montant, taux,
+  durée et assurance propres (taux actuariel pour l'épargne logement, assurance sur capital
+  initial ou restant dû) ; le prêt principal absorbe le reste et se lisse sur les autres, ou
+  suit le premier palier saisi depuis l'offre d'une banque. TAEG et TAEA par prêt (frais de
+  dossier et courtage sur le premier prêt, garantie au prorata des montants), TAEG de
+  l'ensemble, taux moyen (pondéré par montant et durée). Coût en cas de revente : intérêts et
+  assurance payés, frais, pénalités (6 mois d'intérêts, 3 % du capital restant au plus), levée
+  de garantie. À venir : plusieurs plans par projet et leur comparaison.
 - Projets : un par bien étudié (`dashboard_page.dart`), nommé par son adresse ; créés, partagés et
   supprimés depuis le menu. Chaque projet a toute sa simulation, sauf l'acheteur, commun à tous et
   saisi dans « Votre situation » (`BuyerParams`, `withBuyerOf`) : revenus, revenu fiscal,
@@ -99,8 +109,9 @@ déploie `api/` en fonctions.
   nouvelle donnée gardée sur l'appareil ou nouveau service tiers.
 - Seul garde-fou : la couleur du taux d'endettement (vert ; orange > 33 % ; rouge > 35 %). Aucune
   autre alerte ni plafond de saisie.
-- `test/features/simulation/domain/simulator_test.dart` reproduit deux propositions de courtier :
-  tout changement de calcul doit les garder vertes.
+- `test/features/simulation/domain/simulator_test.dart` reproduit deux propositions de courtier et
+  deux offres bancaires (deux prêts, assurance sur capital restant dû) : tout changement de
+  calcul doit les garder vertes.
 
 ## Design
 

@@ -4,6 +4,7 @@ import '../../../core/format.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/section_card.dart';
+import '../../financing/ui/fees_card.dart';
 import '../domain/budget.dart';
 import '../domain/ptz.dart';
 import '../domain/simulation_input.dart';
@@ -284,6 +285,23 @@ class NegotiationCard extends StatelessWidget {
 String _withPerSqm(double price, double surface) =>
     surface > 0 ? '${euros(price)} · ${perSqm(price / surface)}' : euros(price);
 
+String loanName(LoanResult loan) => switch (loan.kind) {
+  LoanKind.main => 'Prêt principal',
+  LoanKind.ptz => 'Prêt à taux zéro',
+  LoanKind.actionLogement => 'Prêt Action Logement',
+  LoanKind.other => loan.name.isEmpty ? 'Autre prêt' : loan.name,
+};
+
+String ptzReasonLabel(PtzReason reason) => switch (reason) {
+  PtzReason.notFirstTimeBuyer => 'réservé aux primo-accédants',
+  PtzReason.existingZone => 'ancien hors zones B2 et C',
+  PtzReason.existingWorks => 'travaux inférieurs à 25 % du coût',
+  PtzReason.income => 'revenus au-dessus du plafond',
+  PtzReason.eligible || PtzReason.disabled => '',
+};
+
+/// Costs, financed or not, then the down payment and the loans, as banks
+/// present it.
 class _FinancingPlan extends StatelessWidget {
   const _FinancingPlan(this.r);
 
@@ -291,47 +309,61 @@ class _FinancingPlan extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    double amountOf(LoanKind kind) => r.loans
-        .where((loan) => loan.kind == kind)
-        .fold(0, (sum, loan) => sum + loan.amount);
-    final ptz = amountOf(LoanKind.ptz);
-    final actionLogement = amountOf(LoanKind.actionLogement);
+    final text = Theme.of(context).textTheme;
+    final fees = r.fees.where((fee) => fee.amount != 0);
+    final unfinanced = fees.where((fee) => !fee.financed).toList();
+    Widget group(String title) => Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 2),
+      child: Text(title, style: text.labelMedium),
+    );
+    Widget fee(FeeAmount fee) => ValueRow(
+      fee.kind == null
+          ? (fee.label.isEmpty ? 'Autre frais' : fee.label)
+          : feeLabel(fee.kind!),
+      euros(fee.amount, cents: true),
+    );
     return SectionCard(
       title: 'Plan de financement',
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ValueRow('Prix du bien', euros(r.price)),
-          ValueRow('Frais de notaire', euros(r.notaryFees)),
-          if (r.works > 0) ValueRow('Travaux', euros(r.works)),
-          if (r.agencyFees > 0) ValueRow('Frais d’agence', euros(r.agencyFees)),
-          if (r.condoCalls > 0)
-            ValueRow('Appels de fonds de copropriété', euros(r.condoCalls)),
-          ValueRow('Frais de dossier', euros(r.bankFees)),
-          if (r.brokerFees > 0)
-            ValueRow('Honoraires de courtage', euros(r.brokerFees)),
-          ValueRow('Frais de garantie', euros(r.guaranteeFees, cents: true)),
+          if (unfinanced.isNotEmpty) group('Frais financés'),
+          for (final f in fees)
+            if (f.financed) fee(f),
+          if (unfinanced.isNotEmpty) ...[
+            group('Frais payés par l’apport'),
+            for (final f in unfinanced) fee(f),
+          ],
           ValueRow('Coût total', euros(r.totalCost, cents: true), strong: true),
           const Divider(height: 24),
           ValueRow(
             'Apport (${(r.downPaymentShare * 100).round()} %)',
             euros(r.downPayment),
           ),
-          if (ptz > 0)
-            ValueRow('Prêt à taux zéro (tranche ${r.ptz.tranche})', euros(ptz)),
-          if (actionLogement > 0)
-            ValueRow('Prêt Action Logement', euros(actionLogement)),
+          if (r.unfinancedFees > 0)
+            ValueRow(
+              'Dont frais non financés',
+              euros(r.unfinancedFees, cents: true),
+            ),
+          for (final loan in r.loans)
+            ValueRow(
+              loan.kind == LoanKind.ptz
+                  ? 'Prêt à taux zéro (tranche ${r.ptz.tranche})'
+                  : loanName(loan),
+              euros(loan.amount, cents: true),
+            ),
           ValueRow(
-            'Prêt principal',
-            euros(amountOf(LoanKind.main), cents: true),
+            'Total emprunté',
+            euros(r.borrowed, cents: true),
             strong: true,
           ),
           if (!r.ptz.eligible && r.ptz.reason != PtzReason.disabled)
-            Container(
-              alignment: Alignment.centerLeft,
+            Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                'PTZ non éligible : ${_ptzReason(r.ptz.reason)}',
-                style: Theme.of(context).textTheme.bodySmall,
+                'PTZ non éligible : ${ptzReasonLabel(r.ptz.reason)}',
+                style: text.bodySmall,
               ),
             ),
         ],
@@ -340,28 +372,14 @@ class _FinancingPlan extends StatelessWidget {
   }
 }
 
-String _ptzReason(PtzReason reason) => switch (reason) {
-  PtzReason.notFirstTimeBuyer => 'réservé aux primo-accédants',
-  PtzReason.existingZone => 'ancien hors zones B2 et C',
-  PtzReason.existingWorks => 'travaux inférieurs à 25 % du coût',
-  PtzReason.income => 'revenus au-dessus du plafond',
-  PtzReason.eligible || PtzReason.disabled => '',
-};
-
 class _Loans extends StatelessWidget {
   const _Loans(this.r);
 
   final SimulationResult r;
 
-  static String _name(LoanKind kind) => switch (kind) {
-    LoanKind.main => 'Prêt principal',
-    LoanKind.ptz => 'Prêt à taux zéro',
-    LoanKind.actionLogement => 'Prêt Action Logement',
-  };
-
   @override
   Widget build(BuildContext context) {
-    final taeg = r.taeg;
+    String rate(double? value) => value == null ? '—' : percent(value);
     return SectionCard(
       title: 'Crédit',
       child: Column(
@@ -372,7 +390,7 @@ class _Loans extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 4, bottom: 4),
                 child: Text(
-                  _name(loan.kind),
+                  loanName(loan),
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
               ),
@@ -402,10 +420,22 @@ class _Loans extends StatelessWidget {
                   cents: true,
                 ),
               ),
-            ValueRow('Assurance', euros(loan.insuranceMonthly, cents: true)),
+            ValueRow(
+              'Assurance (${percent(loan.insuranceRate)})',
+              euros(loan.insuranceMonthly, cents: true),
+            ),
+            ValueRow('TAEG', rate(loan.taeg)),
+            ValueRow(
+              'Assurance sur la durée',
+              euros(loan.insuranceTotal, cents: true),
+            ),
+            ValueRow('Dont assurance (TAEA)', rate(loan.taea)),
             const Divider(height: 24),
           ],
-          ValueRow('TAEG', taeg == null ? '—' : percent(taeg)),
+          if (r.loans.length > 1) ...[
+            ValueRow('Taux moyen', percent(r.averageRate)),
+            ValueRow('TAEG de l’ensemble', rate(r.taeg)),
+          ],
           ValueRow('Total des intérêts', euros(r.totalInterest, cents: true)),
           ValueRow('Total assurance', euros(r.totalInsurance, cents: true)),
           ValueRow(

@@ -61,6 +61,32 @@ final _custom = const SimulationInput().copyWith(
     lon: 4.871044,
     citycode: '69266',
   ),
+  notaryFees: () => 21200,
+  unfinanced: {Fee.bank, Fee.guarantee},
+  extraFees: const [
+    FeeLine(label: 'Expertise', amount: 350.5, financed: false),
+  ],
+  extraLoans: const [
+    LoanLine(
+      name: 'CEL',
+      amount: 17000,
+      rate: 0.0319,
+      months: 60,
+      actuarial: true,
+    ),
+    LoanLine(
+      name: 'PEL',
+      amount: 9000,
+      rate: 0.022,
+      months: 120,
+      insuranceRate: 0.0015,
+      insuranceOnBalance: true,
+    ),
+  ],
+  firstTierPayment: () => 1060.37,
+  insuranceOnBalance: true,
+  resaleYears: 15,
+  guaranteeRelease: 1500,
 );
 
 void main() {
@@ -68,7 +94,7 @@ void main() {
     final link = shareLink(_custom);
     expect(link, startsWith('https://simmo.centuryspine.org/#'));
     // A short opaque code, not a list of parameters.
-    expect(link.length, lessThan(260));
+    expect(link.length, lessThan(360));
     expect(link, isNot(contains('&')));
 
     final decoded = decodeInput(Uri.parse(link).fragment)!;
@@ -81,6 +107,18 @@ void main() {
     expect(decoded.maxPrice, 285000);
     expect(decoded.surface, 69.61);
     expect(decoded.address, _custom.address);
+    expect(decoded.notaryFees, 21200);
+    expect(decoded.unfinanced, {Fee.bank, Fee.guarantee});
+    expect(decoded.extraFees.single.label, 'Expertise');
+    expect(decoded.extraFees.single.financed, isFalse);
+    expect(decoded.extraLoans.last.insuranceRate, 0.0015);
+    expect(decoded.extraLoans.first.insuranceRate, isNull);
+    expect(decoded.extraLoans.first.actuarial, isTrue);
+    expect(decoded.extraLoans.last.insuranceOnBalance, isTrue);
+    expect(decoded.firstTierPayment, 1060.37);
+    expect(decoded.insuranceOnBalance, isTrue);
+    expect(decoded.resaleYears, 15);
+    expect(decoded.guaranteeRelease, 1500);
   });
 
   test('the all-in effort travels with the link', () {
@@ -91,6 +129,18 @@ void main() {
     final decoded = decodeInput(encodeInput(allIn))!;
     expect(decoded.effortMode, EffortMode.allIn);
     expect(decoded.housingBudget, 1950.5);
+  });
+
+  test('links shared before the financing lines still open', () {
+    // Version 4 code, from before the financing lines were added.
+    final decoded = decodeInput(
+      'BBRpe7Dh2g3Sn_oB4LKUDOuECdSiH4CxvQKAn0mA6jCAtRjwkwmA8QQAmHWY5gXg1AOAiXrQ6Azgmr0BiOsTgNrECdCMAfCMNYYCKQLwvwGg8QbYNqhGiKQBoPc24PmgDuDwpg2gwMsNCLE2Aa263kCE0ZNYBTY5MjY2JjY5IFJ1ZSBMb3VpcyBCZWNrZXIgNjkxMDAgVmlsbGV1cmJhbm5lAPCTCQ',
+    )!;
+    expect(decoded.price, 287500);
+    expect(decoded.surface, 69.61);
+    expect(decoded.notaryFees, isNull);
+    expect(decoded.unfinanced, isEmpty);
+    expect(decoded.extraLoans, isEmpty);
   });
 
   test('links shared before the all-in effort still open', () {

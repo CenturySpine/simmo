@@ -7,6 +7,7 @@ import 'package:simmo/features/simulation/data/saved_projects.dart';
 import 'package:simmo/features/simulation/data/share_link.dart';
 import 'package:simmo/features/simulation/domain/project.dart';
 import 'package:simmo/features/simulation/domain/simulation_input.dart';
+import 'package:simmo/shared/field_rows.dart';
 
 const _address = PropertyAddress(
   label: '69 Rue Louis Becker 69100 Villeurbanne',
@@ -77,7 +78,7 @@ void main() {
         .isNotEmpty;
 
     await tester.pumpWidget(const SimmoApp());
-    await _open(tester, 'Simulation');
+    await _open(tester, 'Financement');
     expect(computed('Prix du bien'), isTrue);
     expect(computed('Montant emprunté'), isTrue);
     expect(computed('Mensualité'), isFalse);
@@ -102,7 +103,7 @@ void main() {
     _largeView(tester);
 
     await tester.pumpWidget(const SimmoApp());
-    await _open(tester, 'Simulation');
+    await _open(tester, 'Financement');
     // 35% of 4,000 €.
     expect(
       find.text(
@@ -263,16 +264,53 @@ void main() {
     expect(find.text('Lien partagé'), findsNothing);
   });
 
-  testWidgets('the menu folds to its icons; financing is to come', (
-    tester,
-  ) async {
+  testWidgets('fees and loans are lines of the financing', (tester) async {
+    _largeView(tester);
+    final saved = await _saved([const SimulationInput()]);
+
+    await tester.pumpWidget(SimmoApp(saved: saved));
+    // Dossier fees paid by the down payment.
+    await tester.tap(
+      find.descendant(
+        of: find
+            .ancestor(
+              of: find.text('Frais de dossier').first,
+              matching: find.byType(Row),
+            )
+            .first,
+        matching: find.byType(Checkbox),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Frais payés par l’apport'), findsOneWidget);
+
+    await tester.tap(find.text('Ajouter un prêt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Prêt épargne logement'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.widgetWithText(AmountRow, 'Montant'),
+        matching: find.byType(TextField),
+      ),
+      '17000',
+    );
+    await tester.pump();
+
+    final input = saved.projects.single.input;
+    expect(input.unfinanced, {Fee.bank});
+    expect(input.extraLoans.single.amount, 17000);
+    expect(input.extraLoans.single.months, 60);
+    // The plan lists it among the loans.
+    expect(find.text(euros(17000, cents: true)), findsWidgets);
+  });
+
+  testWidgets('the menu folds to its icons', (tester) async {
     _largeView(tester);
 
     await tester.pumpWidget(
       SimmoApp(saved: await _saved([const SimulationInput()])),
     );
-    await _open(tester, 'Financement');
-    expect(find.text('Bientôt disponible'), findsOneWidget);
 
     await tester.tap(find.text('Réduire le menu'));
     await tester.pumpAndSettle();
@@ -295,7 +333,7 @@ void main() {
       SimmoApp(saved: await _saved([const SimulationInput()])),
     );
     expect(find.text('Nouveau projet'), findsNothing);
-    expect(find.text('Simulation'), findsOneWidget);
+    expect(find.text('Financement'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.menu));
     await tester.pumpAndSettle();
