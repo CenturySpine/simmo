@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../shared/field_rows.dart';
 import '../../../shared/number_field.dart';
 import '../../../shared/section_card.dart';
 import '../../simulation/domain/simulation_input.dart';
@@ -146,9 +147,15 @@ class FeesCard extends StatelessWidget {
               label: const Text('Ajouter un frais'),
             ),
           ),
+          AmountRow(
+            'Frais de compte et carte (par mois)',
+            i.accountFees,
+            (v) => onChanged(i.copyWith(accountFees: v)),
+          ),
           Text(
             'Les frais estimés (en bleu) se corrigent à la main. Un frais non '
-            'financé est payé par l’apport.',
+            'financé est payé par l’apport. Les frais de compte servent à comparer '
+            'les offres.',
             style: text.bodySmall,
           ),
         ],

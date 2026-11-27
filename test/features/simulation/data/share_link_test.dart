@@ -87,6 +87,7 @@ final _custom = const SimulationInput().copyWith(
   insuranceOnBalance: true,
   resaleYears: 15,
   guaranteeRelease: 1500,
+  accountFees: 16,
 );
 
 void main() {
@@ -119,6 +120,7 @@ void main() {
     expect(decoded.insuranceOnBalance, isTrue);
     expect(decoded.resaleYears, 15);
     expect(decoded.guaranteeRelease, 1500);
+    expect(decoded.accountFees, 16);
   });
 
   test('the all-in effort travels with the link', () {
@@ -129,6 +131,18 @@ void main() {
     final decoded = decodeInput(encodeInput(allIn))!;
     expect(decoded.effortMode, EffortMode.allIn);
     expect(decoded.housingBudget, 1950.5);
+  });
+
+  test('links shared before the account fees still open', () {
+    // Version 5 code: a bank offer with two loans and a typed first tier.
+    final decoded = decodeInput(
+      'BSSWNMDE1wyA86oBwOf7CsCpB4C1GICS9AEAAACA4gnAmgwAAAAAAPSaCeDP1QHgmBeAreIEgPoBrAIjAAAAAAAAAAAAAAoAAADwkwkBwLKBAQQAAQNDRUyg4WeYvBM8AgG1vAYP8JMJ',
+    )!;
+    expect(decoded.price, 266000);
+    expect(decoded.extraLoans.single.actuarial, isTrue);
+    expect(decoded.firstTierPayment, 1060.37);
+    expect(decoded.resaleYears, 15);
+    expect(decoded.accountFees, 0);
   });
 
   test('links shared before the financing lines still open', () {

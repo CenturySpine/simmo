@@ -75,6 +75,7 @@ class Resale {
     required this.remaining,
     required this.penalties,
     required this.guaranteeRelease,
+    this.accountFees = 0,
   });
 
   final int months;
@@ -89,8 +90,11 @@ class Resale {
   final double penalties;
   final double guaranteeRelease;
 
+  /// Bank account fees paid until the sale.
+  final double accountFees;
+
   double get total =>
-      interest + insurance + fees + penalties + guaranteeRelease;
+      interest + insurance + fees + penalties + guaranteeRelease + accountFees;
 }
 
 /// Months [from] to [to] (1-based, inclusive) pay [amount] in total.
@@ -135,6 +139,7 @@ class SimulationResult {
     required this.taeg,
     required this.ptz,
     this.resale,
+    this.accountFees = 0,
   });
 
   /// False when no value of the solved parameter meets the target effort.
@@ -195,6 +200,9 @@ class SimulationResult {
 
   /// Null when no resale is studied.
   final Resale? resale;
+
+  /// Bank account fees over the loans.
+  final double accountFees;
 
   /// Rates weighted by amount and duration, as banks quote it.
   double get averageRate {

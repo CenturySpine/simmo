@@ -70,10 +70,10 @@ déploie `api/` en fonctions.
   charges, taxe foncière, énergie et épargne travaux pour obtenir la mensualité).
 - Navigation : menu latéral (`side_menu.dart`), réductible aux icônes, tiroir sur téléphone
   (< 840 px). « Votre situation » en tête, puis les projets ; le projet affiché déplie ses pages
-  (`ProjectSection` dans `project_view.dart`) : Financement (paramètres principaux, frais, prêts,
-  synthèse, plan de financement, crédit), Le bien (adresse, surface, caractéristiques, ventes
-  autour, négociation), Budget (charges, travaux de copro, budget mensuel). Une première visite
-  ouvre sur « Votre situation ».
+  (`ProjectSection` dans `project_view.dart`) : Financement (plans, paramètres principaux, frais,
+  prêts, synthèse, plan de financement, crédit, revente), Comparaison (les plans côte à côte),
+  Le bien (adresse, surface, caractéristiques, ventes autour, négociation), Budget (charges,
+  travaux de copro, budget mensuel). Une première visite ouvre sur « Votre situation ».
 - Financement (`lib/features/financing/`) : chaque frais se corrige à la main (notaire et
   garantie estimés tant qu'ils ne sont pas saisis) et peut être non financé, donc payé par
   l'apport, comme les banques le présentent ; un apport calculé couvre au moins ces frais. Lignes
@@ -84,7 +84,11 @@ déploie `api/` en fonctions.
   dossier et courtage sur le premier prêt, garantie au prorata des montants), TAEG de
   l'ensemble, taux moyen (pondéré par montant et durée). Coût en cas de revente : intérêts et
   assurance payés, frais, pénalités (6 mois d'intérêts, 3 % du capital restant au plus), levée
-  de garantie. À venir : plusieurs plans par projet et leur comparaison.
+  de garantie, frais de compte.
+- Plans de financement (`Project.plans`, `FinancingPlan`) : un par offre de banque, chacun avec
+  toute sa simulation ; le bien, le budget, la négociation et l'acheteur sont communs
+  (`withProjectOf`). Un nouveau plan copie celui affiché. Tous sont gardés sur l'appareil ;
+  « Partager » ne partage que le plan affiché.
 - Projets : un par bien étudié (`dashboard_page.dart`), nommé par son adresse ; créés, partagés et
   supprimés depuis le menu. Chaque projet a toute sa simulation, sauf l'acheteur, commun à tous et
   saisi dans « Votre situation » (`BuyerParams`, `withBuyerOf`) : revenus, revenu fiscal,

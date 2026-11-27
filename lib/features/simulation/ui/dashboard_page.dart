@@ -60,7 +60,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final saved = widget.saved;
     _projects = saved?.projects ?? const [];
     _firstVisit = _projects.isEmpty;
-    if (_firstVisit) _projects = const [Project(SimulationInput())];
+    if (_firstVisit) _projects = [Project(const SimulationInput())];
     _active = (saved?.active ?? 0).clamp(0, _projects.length - 1);
     _keys = [for (final _ in _projects) UniqueKey()];
     _section = _firstVisit ? null : ProjectSection.financing;
@@ -85,9 +85,7 @@ class _DashboardPageState extends State<DashboardPage> {
       // The buyer is the same in every project.
       _projects = [
         for (final (i, p) in _projects.indexed)
-          i == _active
-              ? project
-              : Project(p.input.withBuyerOf(project.input), p.typed),
+          i == _active ? project : p.withBuyerOf(project.input),
       ];
     });
     _save();
@@ -178,7 +176,7 @@ class _DashboardPageState extends State<DashboardPage> {
   void _clearData() {
     widget.saved?.clear();
     setState(() {
-      _projects = const [Project(SimulationInput())];
+      _projects = [Project(const SimulationInput())];
       _keys = [UniqueKey()];
       _active = 0;
     });
@@ -362,7 +360,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   BuyerParams(
                     input: shown.input,
                     result: simulate(shown.input),
-                    onChanged: (input) => _update(Project(input, shown.typed)),
+                    onChanged: (input) => _update(shown.withShown(input)),
                     wide: wide,
                   ),
                   if (_firstVisit && !_showShared)

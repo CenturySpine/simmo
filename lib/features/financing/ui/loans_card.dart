@@ -41,10 +41,14 @@ class _LoansCardState extends State<LoansCard> {
     final ptz = r.loans.where((l) => l.kind == LoanKind.ptz).firstOrNull;
     void setLoan(int index, LoanLine line) =>
         onChanged(i.copyWith(extraLoans: [...i.extraLoans]..[index] = line));
-    Widget insurance(double? typed, ValueChanged<double?> onRate) => AutoRow(
+    Widget insurance(
+      double? typed,
+      ValueChanged<double?> onRate, {
+      double? computed,
+    }) => AutoRow(
       'Assurance (taux annuel)',
       typed: typed,
-      computed: r.insuranceRate,
+      computed: computed ?? r.insuranceRate,
       scale: 100,
       decimals: 3,
       suffix: '%',
@@ -66,6 +70,9 @@ class _LoansCardState extends State<LoansCard> {
           insurance(
             i.insuranceRate,
             (v) => onChanged(i.copyWith(insuranceRate: () => v)),
+            // On the remaining capital, the usual rate is raised to cost as
+            // much.
+            computed: r.mainLoan?.insuranceRate,
           ),
           ToggleRow(
             'Sur le capital restant dû',

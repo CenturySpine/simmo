@@ -274,21 +274,27 @@ class _Loan {
     double monthlyRate,
     this.deferral,
     this.payments,
-    this.insuranceRate,
+    double insuranceRate,
     double coverage, {
     bool onBalance = false,
+    bool usualRate = false,
     this.name = '',
   }) : _monthlyRate = monthlyRate {
     var balance = amount;
     for (final payment in payments) {
-      _balances.add(balance);
-      insurances.add(
-        (onBalance ? max(0.0, balance) : amount) *
-            insuranceRate *
-            coverage /
-            12,
-      );
+      _balances.add(max(0.0, balance));
       balance = balance * (1 + monthlyRate) - payment;
+    }
+    final remaining = _balances.fold(0.0, (a, b) => a + b);
+    // Usual rates apply to the initial capital: on the remaining one, the
+    // rate that costs as much over the loan.
+    this.insuranceRate = onBalance && usualRate && remaining > 0
+        ? insuranceRate * amount * months / remaining
+        : insuranceRate;
+    for (final b in _balances) {
+      insurances.add(
+        (onBalance ? b : amount) * this.insuranceRate * coverage / 12,
+      );
     }
   }
 
@@ -301,7 +307,9 @@ class _Loan {
 
   /// Credit part of each monthly payment.
   final List<double> payments;
-  final double insuranceRate;
+
+  /// On the initial or the remaining capital, as charged.
+  late final double insuranceRate;
 
   /// Insurance of each month: fixed on the initial capital, or falling with
   /// the remaining one.
@@ -404,6 +412,7 @@ _Plan _plan(SimulationInput input, double price, double down, int months) {
         insuranceRate,
         coverage,
         onBalance: onBalance,
+        usualRate: input.insuranceRate == null,
       ),
     );
   }
@@ -421,6 +430,7 @@ _Plan _plan(SimulationInput input, double price, double down, int months) {
         insuranceRate,
         coverage,
         onBalance: onBalance,
+        usualRate: input.insuranceRate == null,
       ),
     );
   }
@@ -439,6 +449,7 @@ _Plan _plan(SimulationInput input, double price, double down, int months) {
         line.insuranceRate ?? insuranceRate,
         coverage,
         onBalance: line.insuranceOnBalance,
+        usualRate: line.insuranceRate == null && input.insuranceRate == null,
         name: line.name,
       ),
     );
@@ -484,6 +495,7 @@ _Plan _plan(SimulationInput input, double price, double down, int months) {
         insuranceRate,
         coverage,
         onBalance: onBalance,
+        usualRate: input.insuranceRate == null,
       ),
     ...aids,
   ];
@@ -615,6 +627,7 @@ SimulationResult _result(
           remaining: untilResale((l) => l.balanceAfter(resaleMonths)),
           penalties: untilResale((l) => l.penaltyAfter(resaleMonths)),
           guaranteeRelease: input.guaranteeRelease,
+          accountFees: input.accountFees * resaleMonths,
         );
 
   final totalInterest = plan.loans.fold(
@@ -670,6 +683,7 @@ SimulationResult _result(
     taeg: borrowed > 0 ? _apr(borrowed - fees, plan.totals) : null,
     ptz: plan.ptz,
     resale: resale,
+    accountFees: input.accountFees * plan.totals.length,
   );
 }
 

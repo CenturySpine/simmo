@@ -6,6 +6,8 @@ import 'package:simmo/features/simulation/domain/project.dart';
 import 'package:simmo/features/simulation/domain/simulation_input.dart';
 
 void main() {
+  keptPlans();
+
   test('every value of every project is kept, then cleared', () async {
     SharedPreferences.setMockInitialValues({});
     final saved = SavedProjects(await SharedPreferences.getInstance());
@@ -25,7 +27,7 @@ void main() {
     );
 
     await saved.save([
-      const Project(SimulationInput()),
+      Project(const SimulationInput()),
       Project(custom, const [MainField.price, MainField.loan]),
     ], 1);
 
@@ -39,5 +41,34 @@ void main() {
     await saved.clear();
     expect(saved.projects, isEmpty);
     expect(saved.active, 0);
+  });
+}
+
+void keptPlans() {
+  test('every plan is kept, with its name and the one shown', () async {
+    SharedPreferences.setMockInitialValues({});
+    final saved = SavedProjects(await SharedPreferences.getInstance());
+    final project = Project(const SimulationInput())
+        .withNewPlan()
+        .renamed('CA');
+
+    await saved.save([project], 0);
+
+    final kept = saved.projects.single;
+    expect(kept.plans.map((p) => p.name), ['Plan 1', 'CA']);
+    expect(kept.plan, 1);
+  });
+
+  test('a project kept before the plans opens as one plan', () async {
+    SharedPreferences.setMockInitialValues({
+      'projects':
+          '[{"code":"${encodeInput(const SimulationInput(price: 199000))}",'
+          '"typed":[0]}]',
+    });
+    final saved = SavedProjects(await SharedPreferences.getInstance());
+    final kept = saved.projects.single;
+    expect(kept.plans.single.name, 'Plan 1');
+    expect(kept.input.price, 199000);
+    expect(kept.typed, [MainField.price]);
   });
 }

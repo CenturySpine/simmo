@@ -17,7 +17,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final saved = SavedProjects(await SharedPreferences.getInstance());
     await saved.save([
-      const Project(SimulationInput(netMonthlyIncome: 3210.5)),
+      Project(const SimulationInput(netMonthlyIncome: 3210.5)),
     ], 0);
 
     await tester.pumpWidget(SimmoApp(saved: saved));

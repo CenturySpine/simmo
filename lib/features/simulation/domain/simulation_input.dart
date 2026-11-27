@@ -214,6 +214,7 @@ class SimulationInput {
     this.insuranceOnBalance = false,
     this.resaleYears = 0,
     this.guaranteeRelease = 0,
+    this.accountFees = 0,
   });
 
   // --- Main parameters -----------------------------------------------------
@@ -372,6 +373,10 @@ class SimulationInput {
   /// Fee to lift the guarantee on resale (mortgage release).
   final double guaranteeRelease;
 
+  /// Bank account and card fees per month that come with the offer, to
+  /// compare offers.
+  final double accountFees;
+
   double get monthlyPropertyTax => propertyTax / 12;
 
   /// Monthly saving for the co-ownership works to come.
@@ -400,6 +405,30 @@ class SimulationInput {
     rentalIncome: other.rentalIncome,
     withholdingRate: () => other.withholdingRate,
   );
+
+  /// This plan with the project of [other]: the property, its budget, the
+  /// negotiation and the buyer, the same in every plan of a project.
+  SimulationInput withProjectOf(SimulationInput other) => copyWith(
+    address: () => other.address,
+    surface: other.surface,
+    propertyKind: other.propertyKind,
+    dwellingType: other.dwellingType,
+    zone: other.zone,
+    raisedTransferTax: other.raisedTransferTax,
+    efficientHome: other.efficientHome,
+    works: other.works,
+    agencyFees: other.agencyFees,
+    furniture: other.furniture,
+    condoCalls: other.condoCalls,
+    condoFees: other.condoFees,
+    propertyTax: other.propertyTax,
+    utilities: other.utilities,
+    condoWorks: other.condoWorks,
+    condoWorksYears: other.condoWorksYears,
+    askingPrice: other.askingPrice,
+    offerPrice: other.offerPrice,
+    maxPrice: other.maxPrice,
+  ).withBuyerOf(other);
 
   SimulationInput copyWith({
     Set<MainField>? computed,
@@ -460,6 +489,7 @@ class SimulationInput {
     bool? insuranceOnBalance,
     int? resaleYears,
     double? guaranteeRelease,
+    double? accountFees,
   }) => SimulationInput(
     computed: computed ?? this.computed,
     price: price ?? this.price,
@@ -523,5 +553,6 @@ class SimulationInput {
     insuranceOnBalance: insuranceOnBalance ?? this.insuranceOnBalance,
     resaleYears: resaleYears ?? this.resaleYears,
     guaranteeRelease: guaranteeRelease ?? this.guaranteeRelease,
+    accountFees: accountFees ?? this.accountFees,
   );
 }

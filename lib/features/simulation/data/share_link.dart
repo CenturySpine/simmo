@@ -15,8 +15,8 @@ String shareLink(SimulationInput input) => '$siteUrl#${encodeInput(input)}';
 /// Version 2 appends the housing budget and negotiation to version 1, version 3
 /// the surface and the address, version 4 the all-in effort mode, version 5
 /// the financing lines (typed notary fees, unfinanced fees, added fees and
-/// loans, first tier, insurance base, resale).
-const _version = 5;
+/// loans, first tier, insurance base, resale), version 6 the account fees.
+const _version = 6;
 
 /// Amounts are stored in cents, rates in units of 1e-7, coordinates in
 /// millionths of a degree.
@@ -132,6 +132,7 @@ String encodeInput(SimulationInput i) {
   if (firstTier != null) out.varint((firstTier * _cents).round());
   out.varint(i.resaleYears);
   out.varint((i.guaranteeRelease * _cents).round());
+  out.varint((i.accountFees * _cents).round());
   return base64Url.encode(out.bytes).replaceAll('=', '');
 }
 
@@ -234,6 +235,7 @@ SimulationInput? decodeInput(String fragment) {
     final firstTierPayment = mf[0] ? amount() : null;
     final resaleYears = v5 ? r.varint() : none.resaleYears;
     final guaranteeRelease = v5 ? amount() : none.guaranteeRelease;
+    final accountFees = version >= 6 ? amount() : none.accountFees;
     if (!r.done) return null;
 
     return SimulationInput(
@@ -305,6 +307,7 @@ SimulationInput? decodeInput(String fragment) {
       insuranceOnBalance: mf[1],
       resaleYears: resaleYears,
       guaranteeRelease: guaranteeRelease,
+      accountFees: accountFees,
     );
   } on Object {
     // Not a code from this app (bad base64, truncated, unknown field).

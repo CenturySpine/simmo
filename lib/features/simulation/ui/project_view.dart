@@ -3,8 +3,10 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../../shared/section_card.dart';
+import '../../financing/ui/comparison_page.dart';
 import '../../financing/ui/fees_card.dart';
 import '../../financing/ui/loans_card.dart';
+import '../../financing/ui/plan_bar.dart';
 import '../../financing/ui/resale_card.dart';
 import '../domain/project.dart';
 import '../domain/rules.dart';
@@ -19,6 +21,7 @@ import 'results.dart';
 /// The pages of a project, in menu order.
 enum ProjectSection {
   financing('Financement', Icons.calculate_outlined),
+  comparison('Comparaison', Icons.compare_arrows),
   property('Le bien', Icons.house_outlined),
   budget('Budget', Icons.account_balance_wallet_outlined);
 
@@ -47,7 +50,7 @@ class ProjectView extends StatelessWidget {
 
   SimulationInput get _input => project.input;
 
-  void _set(SimulationInput input) => onChanged(Project(input, project.typed));
+  void _set(SimulationInput input) => onChanged(project.withShown(input));
 
   void _edit(MainField field, SimulationInput edited) {
     final previous = simulate(_input);
@@ -59,7 +62,7 @@ class ProjectView extends StatelessWidget {
     for (final f in _input.computed.difference(computed)) {
       if (f != field) input = _keep(input, f, previous);
     }
-    onChanged(Project(input.copyWith(computed: computed), typed));
+    onChanged(project.withShown(input.copyWith(computed: computed), typed));
   }
 
   SimulationInput _keep(
@@ -105,24 +108,35 @@ class ProjectView extends StatelessWidget {
   Widget build(BuildContext context) {
     final result = simulate(_input);
     return switch (section) {
-      ProjectSection.financing => _Columns(
-        wide: wide,
-        lead: SummaryCard(input: _input, result: result),
-        inputs: [
-          MainParams(
-            input: _input,
-            result: result,
-            onEdit: _edit,
-            onChanged: _set,
-            onEffortMode: _effortMode,
+      ProjectSection.financing => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: [
+          PlanBar(project: project, onChanged: onChanged),
+          _Columns(
+            wide: wide,
+            lead: SummaryCard(input: _input, result: result),
+            inputs: [
+              MainParams(
+                input: _input,
+                result: result,
+                onEdit: _edit,
+                onChanged: _set,
+                onEffortMode: _effortMode,
+              ),
+              FeesCard(input: _input, result: result, onChanged: _set),
+              LoansCard(input: _input, result: result, onChanged: _set),
+            ],
+            results: [
+              LoanDetails(result: result),
+              ResaleCard(input: _input, result: result, onChanged: _set),
+            ],
           ),
-          FeesCard(input: _input, result: result, onChanged: _set),
-          LoansCard(input: _input, result: result, onChanged: _set),
         ],
-        results: [
-          LoanDetails(result: result),
-          ResaleCard(input: _input, result: result, onChanged: _set),
-        ],
+      ),
+      ProjectSection.comparison => ComparisonPage(
+        project: project,
+        onChanged: onChanged,
       ),
       ProjectSection.property => _Columns(
         wide: wide,

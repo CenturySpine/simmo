@@ -67,6 +67,25 @@ void main() {
       expect(r.unfinancedFees, r.notaryFees);
     });
 
+    test('account fees count over the loans and until a resale', () {
+      final r = simulate(base.copyWith(accountFees: 16, resaleYears: 15));
+      expect(r.accountFees, 16 * 300);
+      expect(r.resale!.accountFees, 16 * 180);
+    });
+
+    test('the usual insurance rate costs as much on the remaining capital', () {
+      final initial = simulate(base.copyWith(insuranceRate: () => null));
+      final remaining = simulate(
+        base.copyWith(insuranceRate: () => null, insuranceOnBalance: true),
+      );
+      expect(remaining.totalInsurance, closeTo(initial.totalInsurance, 0.01));
+      // Dearer at first, then cheaper.
+      expect(
+        remaining.mainLoan!.insuranceMonthly,
+        greaterThan(initial.mainLoan!.insuranceMonthly),
+      );
+    });
+
     test('one loan: its APR is the APR of the whole', () {
       final r = simulate(base);
       expect(r.mainLoan!.taeg, closeTo(r.taeg!, 1e-9));

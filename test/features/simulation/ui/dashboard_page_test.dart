@@ -305,6 +305,37 @@ void main() {
     expect(find.text(euros(17000, cents: true)), findsWidgets);
   });
 
+  testWidgets('plans of a project are compared side by side', (tester) async {
+    _largeView(tester);
+    final saved = await _saved([const SimulationInput()]);
+
+    await tester.pumpWidget(SimmoApp(saved: saved));
+    await tester.tap(find.text('Nouveau plan'));
+    await tester.pump();
+    // The new plan, shown, has its own dossier fees.
+    await tester.enterText(
+      find.descendant(
+        of: find
+            .ancestor(
+              of: find.text('Frais de dossier').first,
+              matching: find.byType(Row),
+            )
+            .first,
+        matching: find.byType(TextField),
+      ),
+      '0',
+    );
+    await tester.pump();
+
+    final [first, second] = saved.projects.single.plans;
+    expect(first.input.bankFees, 1000);
+    expect(second.input.bankFees, 0);
+
+    await _open(tester, 'Comparaison');
+    expect(find.text('Comparaison des plans'), findsOneWidget);
+    expect(find.textContaining('« Plan 2 » coûte'), findsOneWidget);
+  });
+
   testWidgets('the menu folds to its icons', (tester) async {
     _largeView(tester);
 
